@@ -10,7 +10,6 @@ import database_service.database as database
 from database_service.database.crud import get_user, create_user, update_user_language
 import asyncio
 import math
-from cachetools import TTLCache, cached
 from functools import lru_cache
 from telegram.ext import InlineQueryHandler
 from telegram import InlineQuery
@@ -18,18 +17,9 @@ from telegram import InlineQuery
 
 logger = logging.getLogger(__name__)
 
-# Use in-memory cache for frequently accessed data
-user_cache = TTLCache(maxsize=10000, ttl=3600)  # Cache user data for 1 hour
-language_cache = TTLCache(maxsize=10000, ttl=3600)  # Cache language data for 1 hour
-
-@cached(cache=user_cache)
-async def get_cached_user(user_id: int):
+async def get_db_user(user_id: int):
     with database.SessionLocal() as db:
         return await asyncio.to_thread(get_user, db, user_id)
-@cached(cache=language_cache)
-async def get_cached_language(user_id: int):
-    user = await get_cached_user(user_id)
-    return user.language if user else 'en'
 
 @lru_cache(maxsize=1000)
 def get_cached_text(language: str, key: str):
@@ -46,7 +36,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if user_id in context.user_data:
         db_user = context.user_data[user_id]
     else:
-        db_user = await get_cached_user(user_id)
+        db_user = await get_db_user(user_id)
         context.user_data[user_id] = db_user
 
     if not db_user:
@@ -127,8 +117,6 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         with database.SessionLocal() as db:
             await asyncio.to_thread(update_user_language, db, query.from_user.id, language)
         context.user_data['language'] = language
-        user_cache.pop(query.from_user.id, None)  # Clear the user cache
-        language_cache.pop(query.from_user.id, None)  # Clear the language cache
         await show_main_menu(update, context)
         
     elif query.data == 'mood':
@@ -321,13 +309,3 @@ async def handle_message(update: Update, context: CallbackContext) -> None:
             )
         elif command == "mood":
             await mood_command(update, context)
-
-async def clean_caches():
-    while True:
-        user_cache.expire()
-        language_cache.expire()
-        await asyncio.sleep(3600)  # Clean up every hour
-
-# Function to start the cache cleaning task
-def start_cache_cleaning():
-    asyncio.create_task(clean_caches())

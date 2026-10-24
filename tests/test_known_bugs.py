@@ -34,18 +34,12 @@ async def test_bug3_handlers_do_not_leak_pool_connections(tmp_path, monkeypatch,
         await start.handle_message(make_update(text='hello', user_id=telegram_id), make_context())
 
 
-@pytest.mark.xfail(strict=True, raises=RuntimeError,
-                   reason="#4 cachetools @cached on an async def caches the coroutine; the second call re-awaits it")
-async def test_bug4_get_cached_user_can_be_called_twice(monkeypatch):
-    user = MagicMock(language='en')
-    monkeypatch.setattr(database, 'SessionLocal', MagicMock())
-    monkeypatch.setattr(start, 'get_user', MagicMock(return_value=user))
-    start.user_cache.clear()
-    try:
-        assert await start.get_cached_user(1) is user
-        assert await start.get_cached_user(1) is user
-    finally:
-        start.user_cache.clear()
+async def test_bug4_get_db_user_can_be_called_twice(db, session_local, fake_redis):
+    db.add(models.User(id='u-1', telegram_id=1))
+    db.commit()
+
+    assert (await start.get_db_user(1)).id == 'u-1'
+    assert (await start.get_db_user(1)).id == 'u-1'
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError,
@@ -75,7 +69,7 @@ async def test_bug6_rate_limited_update_stops_handler_chain(make_update, make_co
                    reason="#15 start_command caches None in user_data, so a second /start creates the user again")
 async def test_bug15_second_start_does_not_recreate_user(monkeypatch, db, session_local, fake_redis, make_update, make_context):
     monkeypatch.setattr(start, 'force_subscription', AsyncMock(return_value=True))
-    monkeypatch.setattr(start, 'get_cached_user', AsyncMock(return_value=None))
+    monkeypatch.setattr(start, 'get_db_user', AsyncMock(return_value=None))
     monkeypatch.setattr(start, 'show_main_menu', AsyncMock())
     context = make_context()
 

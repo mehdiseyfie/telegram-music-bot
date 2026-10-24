@@ -79,7 +79,7 @@ async def test_start_command_creates_new_user_with_persian_default(subscribed, m
     session_local = MagicMock()
     create_user = MagicMock()
     show_main_menu = AsyncMock()
-    monkeypatch.setattr(start, 'get_cached_user', AsyncMock(return_value=None))
+    monkeypatch.setattr(start, 'get_db_user', AsyncMock(return_value=None))
     monkeypatch.setattr(database, 'SessionLocal', session_local)
     monkeypatch.setattr(start, 'create_user', create_user)
     monkeypatch.setattr(start, 'show_main_menu', show_main_menu)
@@ -94,7 +94,7 @@ async def test_start_command_creates_new_user_with_persian_default(subscribed, m
 
 async def test_start_command_uses_existing_user_language(subscribed, monkeypatch, make_update, make_context):
     create_user = MagicMock()
-    monkeypatch.setattr(start, 'get_cached_user', AsyncMock(return_value=SimpleNamespace(language='en')))
+    monkeypatch.setattr(start, 'get_db_user', AsyncMock(return_value=SimpleNamespace(language='en')))
     monkeypatch.setattr(start, 'create_user', create_user)
     monkeypatch.setattr(start, 'show_main_menu', AsyncMock())
     context = make_context()
