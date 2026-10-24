@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import QueuePool
 from telegram.ext import ApplicationHandlerStop
@@ -63,11 +62,8 @@ async def test_bug6_rate_limited_update_stops_handler_chain(make_update, make_co
         await middleware.middleware(make_update(text='hi'), make_context())
 
 
-@pytest.mark.xfail(strict=True, raises=IntegrityError,
-                   reason="#15 start_command caches None in user_data, so a second /start creates the user again")
 async def test_bug15_second_start_does_not_recreate_user(monkeypatch, db, session_local, make_update, make_context):
     monkeypatch.setattr(start, 'force_subscription', AsyncMock(return_value=True))
-    monkeypatch.setattr(start, 'get_db_user', AsyncMock(return_value=None))
     monkeypatch.setattr(start, 'show_main_menu', AsyncMock())
     context = make_context()
 

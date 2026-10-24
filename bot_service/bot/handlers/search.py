@@ -5,6 +5,8 @@ from ..utils.helpers import check_membership
 import logging
 from spotify_service.spotify.cache import cached_spotify_search
 from ..utils.language import get_text
+import database_service.database as database
+from database_service.database.crud import get_or_create_user
 import asyncio
 
 logger = logging.getLogger(__name__)
@@ -46,7 +48,11 @@ async def inline_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             ]
             await update.inline_query.answer(results, cache_time=1)
             return
-        
+
+        # Inline mode can be a user's first contact with the bot
+        with database.SessionLocal() as db:
+            await asyncio.to_thread(get_or_create_user, db, update.effective_user.id, update.effective_user.username)
+
         results = []
         
         if query.startswith("son:"):

@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session, joinedload
 from . import models
 from typing import Optional, List, Dict
 import logging
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from datetime import datetime
 import uuid
 
@@ -17,9 +17,11 @@ def get_user(db: Session, telegram_id: int) -> Optional[models.User]:
 
 def get_user_with_playlists(db: Session, telegram_id: int):
     return db.query(models.User).options(joinedload(models.User.playlists)).filter(models.User.telegram_id == telegram_id).first()
-def create_user(db: Session, telegram_id: int, username: Optional[str] = None) -> models.User:
+def create_user(db: Session, telegram_id: int, username: Optional[str] = None, language: Optional[str] = None) -> models.User:
     try:
         db_user = models.User(id=str(uuid.uuid4()), telegram_id=telegram_id, username=username)
+        if language:
+            db_user.language = language
         db.add(db_user)
         db.commit()
         db.refresh(db_user)
@@ -28,6 +30,20 @@ def create_user(db: Session, telegram_id: int, username: Optional[str] = None) -
         logger.error(f"Error creating user: {str(e)}")
         db.rollback()
         raise
+
+def get_or_create_user(db: Session, telegram_id: int, username: Optional[str] = None, language: Optional[str] = None) -> models.User:
+    """Return the user's row, creating it on first contact. `language` only applies to a new row."""
+    db_user = get_user(db, telegram_id)
+    if db_user:
+        return db_user
+    try:
+        return create_user(db, telegram_id, username, language)
+    except IntegrityError:
+        # A concurrent update created the row first; create_user has already rolled back.
+        db_user = get_user(db, telegram_id)
+        if db_user is None:
+            raise
+        return db_user
 
 def create_playlist_for_database(db: Session, user_id: str, spotify_playlist_id: str, name: str, description: str, created_by: str, mood: Optional[str] = None, genre: Optional[str] = None) -> models.Playlist:
     try:

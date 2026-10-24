@@ -76,33 +76,28 @@ async def test_show_main_menu_stops_for_non_member(monkeypatch, make_update, mak
     update.message.reply_text.assert_not_awaited()
 
 
-async def test_start_command_creates_new_user_with_persian_default(subscribed, monkeypatch, make_update, make_context):
-    session_local = MagicMock()
-    create_user = MagicMock()
+async def test_start_command_creates_new_user_with_persian_default(subscribed, monkeypatch, db, session_local, make_update, make_context):
     show_main_menu = AsyncMock()
-    monkeypatch.setattr(start, 'get_db_user', AsyncMock(return_value=None))
-    monkeypatch.setattr(database, 'SessionLocal', session_local)
-    monkeypatch.setattr(start, 'create_user', create_user)
     monkeypatch.setattr(start, 'show_main_menu', show_main_menu)
     context = make_context()
 
     await start.start_command(make_update(text='/start', user_id=10, username='dave'), context)
 
-    create_user.assert_called_once_with(session_local.return_value.__enter__.return_value, 10, 'dave')
+    stored = db.query(models.User).filter_by(telegram_id=10).one()
+    assert (stored.username, stored.language) == ('dave', 'fa')
     assert context.user_data['language'] == 'fa'
     show_main_menu.assert_awaited_once()
 
 
-async def test_start_command_uses_existing_user_language(subscribed, monkeypatch, make_update, make_context):
-    create_user = MagicMock()
-    monkeypatch.setattr(start, 'get_db_user', AsyncMock(return_value=SimpleNamespace(language='en')))
-    monkeypatch.setattr(start, 'create_user', create_user)
+async def test_start_command_uses_existing_user_language(subscribed, monkeypatch, db, session_local, make_update, make_context):
+    db.add(models.User(id='u-1', telegram_id=1, language='en'))
+    db.commit()
     monkeypatch.setattr(start, 'show_main_menu', AsyncMock())
     context = make_context()
 
-    await start.start_command(make_update(text='/start'), context)
+    await start.start_command(make_update(text='/start', user_id=1), context)
 
-    create_user.assert_not_called()
+    assert db.query(models.User).count() == 1
     assert context.user_data['language'] == 'en'
 
 
@@ -147,6 +142,18 @@ async def test_handle_genre_search_answers_matching_genres(make_update, make_con
 
     [results] = update.inline_query.answer.await_args.args
     assert [r.id for r in results] == ['hip-hop']
+
+
+async def test_button_language_choice_registers_unknown_user(subscribed, monkeypatch, db, session_local, make_update, make_context):
+    monkeypatch.setattr(start, 'show_main_menu', AsyncMock())
+    update = make_update(callback_data='lang_fa', user_id=10)
+    update.callback_query.from_user.username = 'dave'
+    context = make_context()
+
+    await start.button(update, context)
+
+    assert db.query(models.User).filter_by(telegram_id=10).one().language == 'fa'
+    assert context.user_data['language'] == 'fa'
 
 
 async def test_button_mood_asks_track_count(subscribed, make_update, make_context, callback_data_of):
@@ -199,18 +206,19 @@ async def test_inline_search_ignores_empty_query(make_update, make_context):
     update.inline_query.answer.assert_not_awaited()
 
 
-async def test_inline_search_tracks(monkeypatch, make_update, make_context):
+async def test_inline_search_tracks(monkeypatch, db, session_local, make_update, make_context):
     track = {'id': 'abc', 'name': 'Song', 'uri': 'spotify:track:abc',
              'artists': [{'name': 'Artist'}], 'album': {'images': []}}
     spotify_search = AsyncMock(return_value={'tracks': {'items': [track]}})
     monkeypatch.setattr(search, 'cached_spotify_search', spotify_search)
-    update = make_update(inline_query='son: Song')
+    update = make_update(inline_query='son: Song', user_id=10)
 
     await search.inline_search(update, make_context())
 
     spotify_search.assert_awaited_once_with('Song', 'track', 10)
     [results] = update.inline_query.answer.await_args.args
     assert [r.id for r in results] == ['track_abc']
+    assert db.query(models.User).filter_by(telegram_id=10).count() == 1  # inline mode registers the user
 
 
 async def test_inline_search_asks_non_member_to_join(make_update, make_context):
@@ -239,7 +247,7 @@ async def test_chosen_inline_result_offers_track_counts(make_update, make_contex
 @pytest.fixture
 def playlist_deps(monkeypatch):
     deps = SimpleNamespace(
-        get_user=MagicMock(return_value=SimpleNamespace(id='u-1', username='alice')),
+        get_or_create_user=MagicMock(return_value=SimpleNamespace(id='u-1', username='alice')),
         create_playlist_from_genre=AsyncMock(return_value=['spotify:track:a', 'spotify:track:b']),
         create_playlist_async=AsyncMock(return_value='https://open.spotify.com/playlist/p1'),
         create_playlist_for_database=MagicMock(return_value=SimpleNamespace(spotify_playlist_id='p1')),
@@ -263,6 +271,7 @@ async def test_create_playlist_with_count_for_genre(playlist_deps, make_update, 
     await playlist.create_playlist_with_count(update, make_context({'language': 'en'}), 50, 'genre_rock')
 
     playlist_deps.create_playlist_from_genre.assert_awaited_once_with('rock', target_count=50)
+    assert playlist_deps.get_or_create_user.call_args.args[1:] == (1, 'alice')
     playlist_deps.sp.tracks.assert_called_once_with(['a', 'b'])
     rows = playlist_deps.create_playlist_tracks_bulk.call_args.args[1]
     assert [(r['spotify_track_id'], r['artist'], r['album']) for r in rows] == \

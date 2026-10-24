@@ -22,6 +22,39 @@ def test_create_user_twice_raises_and_rolls_back(db):
     assert db.query(models.User).count() == 1
 
 
+def test_create_user_with_language(db):
+    assert crud.create_user(db, 42, 'alice', language='fa').language == 'fa'
+
+
+def test_get_or_create_user_creates_once(db):
+    first = crud.get_or_create_user(db, 42, 'alice', language='fa')
+    second = crud.get_or_create_user(db, 42, 'alice', language='en')
+
+    assert first.id == second.id
+    assert second.language == 'fa'  # language only applies to a new row
+    assert db.query(models.User).count() == 1
+
+
+def test_get_or_create_user_recovers_from_concurrent_insert(db, monkeypatch):
+    db.add(models.User(id='u-1', telegram_id=42, username='alice'))
+    db.commit()
+    real_get_user = crud.get_user
+    lookups = []
+
+    def racy_get_user(session, telegram_id):
+        # The first lookup misses: the other request hadn't committed yet
+        lookups.append(telegram_id)
+        return None if len(lookups) == 1 else real_get_user(session, telegram_id)
+
+    monkeypatch.setattr(crud, 'get_user', racy_get_user)
+
+    user = crud.get_or_create_user(db, 42, 'alice')
+
+    assert len(lookups) == 2
+    assert user.id == 'u-1'
+    assert db.query(models.User).count() == 1
+
+
 def test_get_user_reads_database(db):
     db.add(models.User(id='u-1', telegram_id=7, username='bob'))
     db.commit()

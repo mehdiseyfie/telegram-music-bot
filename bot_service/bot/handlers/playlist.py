@@ -4,7 +4,7 @@ from telegram.ext import CallbackContext
 from ..services.spotify import create_playlist, create_playlist_from_song,sp, create_playlist_from_genre
 from spotify_service.spotify.cache import cached_get_recommendations
 import logging
-from database_service.database.crud import create_playlist_for_database, get_user, create_playlist_tracks_bulk, update_playlist_track_count
+from database_service.database.crud import create_playlist_for_database, get_or_create_user, create_playlist_tracks_bulk, update_playlist_track_count
 import asyncio
 import database_service.database as database
 from ..utils.language import get_text
@@ -35,7 +35,8 @@ async def create_playlist_with_count(update: Update, context: CallbackContext, t
     data_type, data_id = callback_data.split('_', 1)
     try:
         with database.SessionLocal() as db:
-            user = await asyncio.to_thread(get_user, db, update.effective_user.id)
+            # The button may be pressed by someone who only saw an inline result and has no row yet
+            user = await asyncio.to_thread(get_or_create_user, db, update.effective_user.id, update.effective_user.username)
         
         if data_type == 'mood':
             mood = data_id

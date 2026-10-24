@@ -51,7 +51,7 @@ def get_db():
 # اطمینان از در دسترس بودن توابع و کلاس‌های مورد نیاز
 
 from .crud import (
-    get_user, create_user, create_playlist_tracks_bulk,
+    get_user, create_user, get_or_create_user, create_playlist_tracks_bulk,
     update_user_language, create_playlist_for_database,
     update_playlist_track_count
 )
