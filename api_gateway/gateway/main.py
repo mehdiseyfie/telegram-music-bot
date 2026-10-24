@@ -127,7 +127,7 @@ async def make_request(url: str, method: str = "GET", data: dict = None) -> dict
                 
             raise HTTPException(
                 status_code=e.response.status_code,
-                detail=str(e)
+                detail="Upstream service error"
             )
 
         except Exception as e:
@@ -206,7 +206,7 @@ async def check_auth_status():
         logger.error(f"Error checking auth status: {e}")
         return {
             "status": "error",
-            "detail": str(e)
+            "detail": "Service status check failed"
         }
 
 @app.get("/service_health")

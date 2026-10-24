@@ -23,8 +23,6 @@ services:
 
   api_gateway:
     build: ./api_gateway
-    ports:
-      - "8000:8000"
     depends_on:
       - spotify_service
       - database_service
@@ -38,8 +36,6 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     volumes:
       - mysql_data:/var/lib/mysql
-    ports:
-      - "3306:3306"
 
   nginx:
     image: nginx:latest
