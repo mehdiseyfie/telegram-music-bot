@@ -51,7 +51,7 @@ async def inline_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
         # Inline mode can be a user's first contact with the bot
         with database.SessionLocal() as db:
-            await asyncio.to_thread(get_or_create_user, db, update.effective_user.id, update.effective_user.username)
+            await asyncio.to_thread(get_or_create_user, db, update.effective_user.id, update.effective_user.username, update.effective_user.language_code)
 
         results = []
         

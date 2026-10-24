@@ -26,13 +26,24 @@ def test_create_user_with_language(db):
     assert crud.create_user(db, 42, 'alice', language='fa').language == 'fa'
 
 
+@pytest.mark.parametrize('language_code, expected', [('fa', 'fa'), ('fa-IR', 'fa'), ('en', 'en'), (None, 'en')])
+def test_get_or_create_user_sets_new_users_language_from_telegram(db, language_code, expected):
+    assert crud.get_or_create_user(db, 42, 'alice', language_code).language == expected
+
+
 def test_get_or_create_user_creates_once(db):
-    first = crud.get_or_create_user(db, 42, 'alice', language='fa')
-    second = crud.get_or_create_user(db, 42, 'alice', language='en')
+    first = crud.get_or_create_user(db, 42, 'alice', 'fa')
+    second = crud.get_or_create_user(db, 42, 'alice', 'fa')
 
     assert first.id == second.id
-    assert second.language == 'fa'  # language only applies to a new row
     assert db.query(models.User).count() == 1
+
+
+def test_get_or_create_user_keeps_existing_users_language(db):
+    db.add(models.User(id='u-1', telegram_id=42, language='fa'))
+    db.commit()
+
+    assert crud.get_or_create_user(db, 42, 'alice', 'en').language == 'fa'
 
 
 def test_get_or_create_user_recovers_from_concurrent_insert(db, monkeypatch):

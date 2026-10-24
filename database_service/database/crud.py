@@ -31,13 +31,17 @@ def create_user(db: Session, telegram_id: int, username: Optional[str] = None, l
         db.rollback()
         raise
 
-def get_or_create_user(db: Session, telegram_id: int, username: Optional[str] = None, language: Optional[str] = None) -> models.User:
-    """Return the user's row, creating it on first contact. `language` only applies to a new row."""
+def default_language(language_code: Optional[str]) -> str:
+    """Map Telegram's user.language_code to a bot language: Persian ('fa', 'fa-IR', ...) or English."""
+    return 'fa' if language_code and language_code.lower().startswith('fa') else 'en'
+
+def get_or_create_user(db: Session, telegram_id: int, username: Optional[str] = None, language_code: Optional[str] = None) -> models.User:
+    """Return the user's row, creating it on first contact. `language_code` only sets a new row's language."""
     db_user = get_user(db, telegram_id)
     if db_user:
         return db_user
     try:
-        return create_user(db, telegram_id, username, language)
+        return create_user(db, telegram_id, username, default_language(language_code))
     except IntegrityError:
         # A concurrent update created the row first; create_user has already rolled back.
         db_user = get_user(db, telegram_id)

@@ -76,12 +76,12 @@ async def test_show_main_menu_stops_for_non_member(monkeypatch, make_update, mak
     update.message.reply_text.assert_not_awaited()
 
 
-async def test_start_command_creates_new_user_with_persian_default(subscribed, monkeypatch, db, session_local, make_update, make_context):
+async def test_start_command_creates_new_user_in_telegram_language(subscribed, monkeypatch, db, session_local, make_update, make_context):
     show_main_menu = AsyncMock()
     monkeypatch.setattr(start, 'show_main_menu', show_main_menu)
     context = make_context()
 
-    await start.start_command(make_update(text='/start', user_id=10, username='dave'), context)
+    await start.start_command(make_update(text='/start', user_id=10, username='dave', language_code='fa-IR'), context)
 
     stored = db.query(models.User).filter_by(telegram_id=10).one()
     assert (stored.username, stored.language) == ('dave', 'fa')
@@ -147,7 +147,6 @@ async def test_handle_genre_search_answers_matching_genres(make_update, make_con
 async def test_button_language_choice_registers_unknown_user(subscribed, monkeypatch, db, session_local, make_update, make_context):
     monkeypatch.setattr(start, 'show_main_menu', AsyncMock())
     update = make_update(callback_data='lang_fa', user_id=10)
-    update.callback_query.from_user.username = 'dave'
     context = make_context()
 
     await start.button(update, context)
@@ -271,7 +270,7 @@ async def test_create_playlist_with_count_for_genre(playlist_deps, make_update, 
     await playlist.create_playlist_with_count(update, make_context({'language': 'en'}), 50, 'genre_rock')
 
     playlist_deps.create_playlist_from_genre.assert_awaited_once_with('rock', target_count=50)
-    assert playlist_deps.get_or_create_user.call_args.args[1:] == (1, 'alice')
+    assert playlist_deps.get_or_create_user.call_args.args[1:] == (1, 'alice', None)
     playlist_deps.sp.tracks.assert_called_once_with(['a', 'b'])
     rows = playlist_deps.create_playlist_tracks_bulk.call_args.args[1]
     assert [(r['spotify_track_id'], r['artist'], r['album']) for r in rows] == \

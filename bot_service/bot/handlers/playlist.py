@@ -36,7 +36,7 @@ async def create_playlist_with_count(update: Update, context: CallbackContext, t
     try:
         with database.SessionLocal() as db:
             # The button may be pressed by someone who only saw an inline result and has no row yet
-            user = await asyncio.to_thread(get_or_create_user, db, update.effective_user.id, update.effective_user.username)
+            user = await asyncio.to_thread(get_or_create_user, db, update.effective_user.id, update.effective_user.username, update.effective_user.language_code)
         
         if data_type == 'mood':
             mood = data_id

@@ -83,16 +83,17 @@ def make_context():
 @pytest.fixture
 def make_update():
     """Build a mock Update carrying a text message, a callback query or an inline query."""
-    def factory(*, text=None, callback_data=None, inline_query=None, user_id=1, username='alice'):
+    def factory(*, text=None, callback_data=None, inline_query=None, user_id=1, username='alice', language_code=None):
         update = MagicMock()
         update.effective_user.id = user_id
         update.effective_user.username = username
+        update.effective_user.language_code = language_code
         update.message = None
         update.callback_query = None
         update.inline_query = None
         if callback_data is not None:
             update.callback_query = MagicMock(data=callback_data)
-            update.callback_query.from_user.id = user_id
+            update.callback_query.from_user = update.effective_user
             update.callback_query.answer = AsyncMock()
             update.callback_query.edit_message_text = AsyncMock()
         elif inline_query is not None:

@@ -37,8 +37,9 @@ async def test_bug4_get_db_user_can_be_called_twice(db, session_local):
     db.add(models.User(id='u-1', telegram_id=1))
     db.commit()
 
-    assert (await start.get_db_user(1)).id == 'u-1'
-    assert (await start.get_db_user(1)).id == 'u-1'
+    user = MagicMock(id=1, username=None, language_code=None)
+    assert (await start.get_db_user(user)).id == 'u-1'
+    assert (await start.get_db_user(user)).id == 'u-1'
 
 
 def test_bug5_language_change_is_persisted(db):

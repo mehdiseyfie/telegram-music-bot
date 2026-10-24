@@ -17,10 +17,10 @@ from telegram import InlineQuery
 
 logger = logging.getLogger(__name__)
 
-async def get_db_user(user_id: int, username: str = None, language: str = None):
-    """Load the user's row, creating it on first contact."""
+async def get_db_user(user):
+    """Load the Telegram user's row, creating it on first contact."""
     with database.SessionLocal() as db:
-        return await asyncio.to_thread(get_or_create_user, db, user_id, username, language)
+        return await asyncio.to_thread(get_or_create_user, db, user.id, user.username, user.language_code)
 
 @lru_cache(maxsize=1000)
 def get_cached_text(language: str, key: str):
@@ -31,8 +31,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if not await force_subscription(update, context):
         return
 
-    user = update.effective_user
-    db_user = await get_db_user(user.id, user.username, language='fa')  # تغییر زبان پیش‌فرض به فارسی
+    db_user = await get_db_user(update.effective_user)
     language = db_user.language
 
     context.user_data['language'] = language
@@ -104,7 +103,7 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if query.data.startswith('lang_'):
         language = query.data.split('_')[1]
         with database.SessionLocal() as db:
-            await asyncio.to_thread(get_or_create_user, db, query.from_user.id, query.from_user.username)
+            await asyncio.to_thread(get_or_create_user, db, query.from_user.id, query.from_user.username, query.from_user.language_code)
             await asyncio.to_thread(update_user_language, db, query.from_user.id, language)
         context.user_data['language'] = language
         await show_main_menu(update, context)
@@ -266,13 +265,8 @@ async def handle_message(update: Update, context: CallbackContext) -> None:
         return
     if update.message is None:
         return
-    user = update.effective_user
-    db_user = await get_db_user(user.id, user.username)
+    db_user = await get_db_user(update.effective_user)
     context.user_data['language'] = db_user.language or 'en'
-
-    if 'language' not in context.user_data:
-        await show_language_menu(update, context)
-        return
 
     text = update.message.text
     if text.startswith("/genre"):
