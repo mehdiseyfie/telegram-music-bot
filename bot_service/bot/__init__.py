@@ -4,18 +4,14 @@ from .handlers import start, search, playlist
 from .middlewares.rate_limiter import setup_rate_limiter
 from config import TELEGRAM_BOT_TOKEN
 import logging
-import asyncio
 
 logger = logging.getLogger(__name__)
 
 def create_application() -> Application:
     application = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
     
-    # Initialize the application
-    asyncio.get_event_loop().run_until_complete(application.initialize())
-    
-    # Setup rate limiter
-    setup_rate_limiter(application, limit=30, window=60, cooldown_time=120)  # 5 messages per 60 seconds
+    # Setup rate limiter (registered only here)
+    setup_rate_limiter(application, limit=30, window=60, cooldown_time=120)  # 30 messages per 60 seconds
     
     # Add handlers
     application.add_handler(CommandHandler("start", start.start_command))

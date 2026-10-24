@@ -122,8 +122,10 @@ LOG_LEVEL=INFO
 
 ### Start the Bot
 
+`run.py` is the only entrypoint. Run it from the project root:
+
 ```bash
-python main.py
+python run.py
 ```
 
 ### Bot Commands
@@ -194,7 +196,7 @@ telegram-music-bot/
 ├── .gitignore
 ├── requirements.txt
 ├── schema.sql
-├── main.py
+├── run.py
 ├── README.md
 └── LICENSE
 ```
