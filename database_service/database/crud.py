@@ -6,7 +6,6 @@ import json
 import logging
 from sqlalchemy.exc import SQLAlchemyError
 from datetime import datetime
-from cachetools import cached
 import uuid
 
 logger = logging.getLogger(__name__)
@@ -14,7 +13,6 @@ logger = logging.getLogger(__name__)
 CACHE_EXPIRATION = 3600  # 1 hour in seconds
 BULK_INSERT_BATCH_SIZE = 1000  # Adjust based on your database limits
 
-@cached(cache=user_cache)
 def get_user(db: Session, telegram_id: int) -> Optional[models.User]:
     # Try to get user from Redis cache
     user_cache_key = f"user:{telegram_id}"

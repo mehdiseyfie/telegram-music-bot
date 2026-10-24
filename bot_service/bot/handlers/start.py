@@ -6,7 +6,7 @@ import logging
 from .search import mood_command
 from ..utils.language import get_text, set_user_language
 from .playlist import create_playlist_with_count
-from database_service.database import get_db
+import database_service.database as database
 from database_service.database.crud import get_user, create_user, update_user_language
 import asyncio
 import math
@@ -24,9 +24,8 @@ language_cache = TTLCache(maxsize=10000, ttl=3600)  # Cache language data for 1 
 
 @cached(cache=user_cache)
 async def get_cached_user(user_id: int):
-    db = next(get_db())
-    user = await asyncio.to_thread(get_user, db, user_id)
-    return user
+    with database.SessionLocal() as db:
+        return await asyncio.to_thread(get_user, db, user_id)
 @cached(cache=language_cache)
 async def get_cached_language(user_id: int):
     user = await get_cached_user(user_id)
@@ -51,8 +50,8 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         context.user_data[user_id] = db_user
 
     if not db_user:
-        db = next(get_db())
-        db_user = await asyncio.to_thread(create_user, db, user_id, user.username)
+        with database.SessionLocal() as db:
+            db_user = await asyncio.to_thread(create_user, db, user_id, user.username)
         language = 'fa'  # تغییر زبان پیش‌فرض به فارسی
     else:
         language = db_user.language
@@ -125,8 +124,8 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     
     if query.data.startswith('lang_'):
         language = query.data.split('_')[1]
-        db = next(get_db())
-        await asyncio.to_thread(update_user_language, db, query.from_user.id, language)
+        with database.SessionLocal() as db:
+            await asyncio.to_thread(update_user_language, db, query.from_user.id, language)
         context.user_data['language'] = language
         user_cache.pop(query.from_user.id, None)  # Clear the user cache
         language_cache.pop(query.from_user.id, None)  # Clear the language cache
@@ -290,11 +289,12 @@ async def handle_message(update: Update, context: CallbackContext) -> None:
     if update.message is None:
         return
     user = update.effective_user
-    db_user = await asyncio.to_thread(get_user, next(get_db()), user.id)
+    with database.SessionLocal() as db:
+        db_user = await asyncio.to_thread(get_user, db, user.id)
 
     if not db_user:
-        db = next(get_db())
-        user = await asyncio.to_thread(create_user, db, update.effective_user.id, update.effective_user.username)
+        with database.SessionLocal() as db:
+            user = await asyncio.to_thread(create_user, db, update.effective_user.id, update.effective_user.username)
         context.user_data['language'] = 'en'  # Default language
     else:
         if hasattr(user, 'language'):

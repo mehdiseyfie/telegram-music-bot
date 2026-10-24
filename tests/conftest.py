@@ -25,6 +25,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import database_service.database as database
 from database_service.database import crud, models
 
 _real_connect = socket.socket.connect
@@ -91,6 +92,14 @@ def db(db_engine):
     session = sessionmaker(bind=db_engine, autocommit=False, autoflush=False)()
     yield session
     session.close()
+
+
+@pytest.fixture
+def session_local(monkeypatch, db_engine):
+    """Point the handlers' database.SessionLocal at the in-memory test database."""
+    factory = sessionmaker(bind=db_engine, autocommit=False, autoflush=False)
+    monkeypatch.setattr(database, 'SessionLocal', factory)
+    return factory
 
 
 @pytest.fixture

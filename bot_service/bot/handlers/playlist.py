@@ -6,7 +6,7 @@ from spotify_service.spotify.cache import cached_get_recommendations
 import logging
 from database_service.database.crud import create_playlist_for_database, get_user, create_playlist_tracks_bulk, update_playlist_track_count
 import asyncio
-from database_service.database import get_db
+import database_service.database as database
 from ..utils.language import get_text
 from config import SPOTIFY_USERNAME
 logger = logging.getLogger(__name__)
@@ -34,8 +34,8 @@ async def create_playlist_async(name, tracks):
 async def create_playlist_with_count(update: Update, context: CallbackContext, track_count: int, callback_data: str):
     data_type, data_id = callback_data.split('_', 1)
     try:
-        db = next(get_db())
-        user = await asyncio.to_thread(get_user, db, update.effective_user.id)
+        with database.SessionLocal() as db:
+            user = await asyncio.to_thread(get_user, db, update.effective_user.id)
         
         if data_type == 'mood':
             mood = data_id
@@ -60,32 +60,33 @@ async def create_playlist_with_count(update: Update, context: CallbackContext, t
         
         playlist_link = await create_playlist_async(playlist_name, track_uris)
         
-        db_playlist = await asyncio.to_thread(create_playlist_for_database, db, user.id, playlist_link, playlist_name, f"Created by @AR_MUSICLAND_BOT", created_by=user.username, mood=mood if data_type == 'mood' else None)
-        # Fetch track details in bulk
-        tracks_info = await asyncio.to_thread(sp.tracks, [uri.split(':')[-1] for uri in track_uris])
-        logger.debug(f"Tracks info: {tracks_info}")
+        with database.SessionLocal() as db:
+            db_playlist = await asyncio.to_thread(create_playlist_for_database, db, user.id, playlist_link, playlist_name, f"Created by @AR_MUSICLAND_BOT", created_by=user.username, mood=mood if data_type == 'mood' else None)
+            # Fetch track details in bulk
+            tracks_info = await asyncio.to_thread(sp.tracks, [uri.split(':')[-1] for uri in track_uris])
+            logger.debug(f"Tracks info: {tracks_info}")
         
-        # Prepare bulk insert data with error handling
-        tracks_data = []
-        for track in tracks_info['tracks']:
-            try:
-                tracks_data.append({
-                    'playlist_id': db_playlist.spotify_playlist_id,
-                    'spotify_track_id': track['id'],
-                    'name': track['name'],
-                    'artist': track['artists'][0]['name'] if track['artists'] else 'Unknown Artist',
-                    'album': track['album']['name'] if track['album'] else 'Unknown Album',
-                    'duration_ms': track['duration_ms']
-                })
-            except (KeyError, TypeError, IndexError) as e:
-                logger.warning(f"Error processing track: {str(e)}")
-                continue
+            # Prepare bulk insert data with error handling
+            tracks_data = []
+            for track in tracks_info['tracks']:
+                try:
+                    tracks_data.append({
+                        'playlist_id': db_playlist.spotify_playlist_id,
+                        'spotify_track_id': track['id'],
+                        'name': track['name'],
+                        'artist': track['artists'][0]['name'] if track['artists'] else 'Unknown Artist',
+                        'album': track['album']['name'] if track['album'] else 'Unknown Album',
+                        'duration_ms': track['duration_ms']
+                    })
+                except (KeyError, TypeError, IndexError) as e:
+                    logger.warning(f"Error processing track: {str(e)}")
+                    continue
         
-        # Bulk insert tracks
-        await asyncio.to_thread(create_playlist_tracks_bulk, db, tracks_data)
+            # Bulk insert tracks
+            await asyncio.to_thread(create_playlist_tracks_bulk, db, tracks_data)
         
-        # Update playlist track count
-        await asyncio.to_thread(update_playlist_track_count, db, db_playlist.spotify_playlist_id, len(tracks_data))
+            # Update playlist track count
+            await asyncio.to_thread(update_playlist_track_count, db, db_playlist.spotify_playlist_id, len(tracks_data))
         
         response = get_text(context, 'playlist_created').format(playlist_name, playlist_link)
 

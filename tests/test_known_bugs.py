@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.exc import IntegrityError, TimeoutError as PoolTimeoutError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import QueuePool
 from telegram.ext import ApplicationHandlerStop
@@ -18,8 +18,6 @@ from bot_service.bot.middlewares import rate_limiter
 from database_service.database import crud, models
 
 
-@pytest.mark.xfail(strict=True, raises=PoolTimeoutError,
-                   reason="#3 handlers never close their sessions and get_user's cache key keeps them alive")
 async def test_bug3_handlers_do_not_leak_pool_connections(tmp_path, monkeypatch, fake_redis, make_update, make_context):
     engine = create_engine(f"sqlite:///{tmp_path / 'pool.db'}", connect_args={'check_same_thread': False}, poolclass=QueuePool,
                            pool_size=2, max_overflow=0, pool_timeout=0.1)
@@ -40,7 +38,7 @@ async def test_bug3_handlers_do_not_leak_pool_connections(tmp_path, monkeypatch,
                    reason="#4 cachetools @cached on an async def caches the coroutine; the second call re-awaits it")
 async def test_bug4_get_cached_user_can_be_called_twice(monkeypatch):
     user = MagicMock(language='en')
-    monkeypatch.setattr(start, 'get_db', lambda: iter([object()]))
+    monkeypatch.setattr(database, 'SessionLocal', MagicMock())
     monkeypatch.setattr(start, 'get_user', MagicMock(return_value=user))
     start.user_cache.clear()
     try:
@@ -75,10 +73,9 @@ async def test_bug6_rate_limited_update_stops_handler_chain(make_update, make_co
 
 @pytest.mark.xfail(strict=True, raises=IntegrityError,
                    reason="#15 start_command caches None in user_data, so a second /start creates the user again")
-async def test_bug15_second_start_does_not_recreate_user(monkeypatch, db, fake_redis, make_update, make_context):
+async def test_bug15_second_start_does_not_recreate_user(monkeypatch, db, session_local, fake_redis, make_update, make_context):
     monkeypatch.setattr(start, 'force_subscription', AsyncMock(return_value=True))
     monkeypatch.setattr(start, 'get_cached_user', AsyncMock(return_value=None))
-    monkeypatch.setattr(start, 'get_db', lambda: iter([db]))
     monkeypatch.setattr(start, 'show_main_menu', AsyncMock())
     context = make_context()
 

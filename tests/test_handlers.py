@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+import database_service.database as database
 from bot_service.bot.handlers import playlist, search, start
 from bot_service.bot.utils import helpers
 from bot_service.bot.utils.language import LANGS, get_text
@@ -75,18 +76,18 @@ async def test_show_main_menu_stops_for_non_member(monkeypatch, make_update, mak
 
 
 async def test_start_command_creates_new_user_with_persian_default(subscribed, monkeypatch, make_update, make_context):
-    session = object()
+    session_local = MagicMock()
     create_user = MagicMock()
     show_main_menu = AsyncMock()
     monkeypatch.setattr(start, 'get_cached_user', AsyncMock(return_value=None))
-    monkeypatch.setattr(start, 'get_db', lambda: iter([session]))
+    monkeypatch.setattr(database, 'SessionLocal', session_local)
     monkeypatch.setattr(start, 'create_user', create_user)
     monkeypatch.setattr(start, 'show_main_menu', show_main_menu)
     context = make_context()
 
     await start.start_command(make_update(text='/start', user_id=10, username='dave'), context)
 
-    create_user.assert_called_once_with(session, 10, 'dave')
+    create_user.assert_called_once_with(session_local.return_value.__enter__.return_value, 10, 'dave')
     assert context.user_data['language'] == 'fa'
     show_main_menu.assert_awaited_once()
 
@@ -241,7 +242,7 @@ def playlist_deps(monkeypatch):
     ]}
     for name, value in vars(deps).items():
         monkeypatch.setattr(playlist, name, value)
-    monkeypatch.setattr(playlist, 'get_db', lambda: iter([object()]))
+    monkeypatch.setattr(database, 'SessionLocal', MagicMock())
     return deps
 
 
