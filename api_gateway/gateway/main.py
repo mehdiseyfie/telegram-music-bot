@@ -12,7 +12,7 @@ from functools import wraps
 import time
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from config import SQLALCHEMY_DATABASE_URL
+from config import DATABASE_URL
 
 # Constants
 REQUEST_TIMEOUT = 10.0  # seconds
@@ -59,7 +59,7 @@ logger = setup_logging(logstash_host='localhost', logstash_port=5000)
 
 # Add database connection pooling and retry logic
 engine = create_engine(
-    SQLALCHEMY_DATABASE_URL,
+    DATABASE_URL,
     pool_size=5,
     max_overflow=10,
     pool_timeout=30,

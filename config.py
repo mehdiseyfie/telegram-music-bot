@@ -1,5 +1,6 @@
 #config.py
 import os
+from urllib.parse import quote
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
@@ -21,16 +22,23 @@ SPOTIFY_SCOPE = 'playlist-modify-public playlist-modify-private user-read-privat
 if not all([SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_REDIRECT_URI]):
     raise ValueError("Missing required Spotify credentials")
 
-# Database settings
+# Database settings (DB_* is the only supported scheme)
 DB_HOST = os.getenv('DB_HOST')
-DB_PORT = os.getenv('DB_PORT')
+DB_PORT = os.getenv('DB_PORT', '3306')
 DB_NAME = os.getenv('DB_NAME')
 DB_USER = os.getenv('DB_USER')
 DB_PASSWORD = os.getenv('DB_PASSWORD')
 SERVER_PORT = int(os.getenv('SERVER_PORT', 8000))
 
-# SQLAlchemy Database URL
-SQLALCHEMY_DATABASE_URL = f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+_missing_db_vars = [name for name in ('DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD') if not os.getenv(name)]
+if _missing_db_vars:
+    raise ValueError(f"Missing required database settings: {', '.join(_missing_db_vars)}")
+
+# SQLAlchemy database URL shared by the bot, the gateway and Alembic
+DATABASE_URL = (
+    f"mysql+pymysql://{quote(DB_USER, safe='')}:{quote(DB_PASSWORD, safe='')}"
+    f"@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+)
 
 # Other configuration settings
 DEBUG = os.getenv('DEBUG', 'False').lower() in ('true', '1', 't')

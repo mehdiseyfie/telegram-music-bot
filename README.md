@@ -74,7 +74,7 @@ mysql -u root -p telegram_music_bot < schema.sql
 
 ### 5. Configure Environment Variables
 
-Create a `.env` file in the project root:
+Copy `.env.example` to `.env` in the project root and fill in the values:
 
 ```env
 # Telegram Bot Configuration
@@ -85,12 +85,14 @@ SPOTIFY_CLIENT_ID=your_spotify_client_id
 SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
 SPOTIFY_REDIRECT_URI=http://localhost:8888/callback
 
-# MySQL Configuration
-MYSQL_HOST=localhost
-MYSQL_PORT=3306
-MYSQL_USER=root
-MYSQL_PASSWORD=your_mysql_password
-MYSQL_DATABASE=telegram_music_bot
+# MySQL Configuration (used by the bot, the gateway and Alembic)
+# DB_HOST, DB_USER, DB_PASSWORD and DB_NAME are required; DB_PORT defaults to 3306.
+# The password may contain special characters; it is URL-encoded automatically.
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_NAME=telegram_music_bot
 
 # Redis Configuration
 REDIS_HOST=localhost
@@ -247,7 +249,7 @@ services:
     image: mysql:8.0
     environment:
       MYSQL_DATABASE: telegram_music_bot
-      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
     volumes:
       - mysql_data:/var/lib/mysql
     ports:

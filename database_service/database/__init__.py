@@ -2,7 +2,6 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from sqlalchemy.pool import QueuePool
-from urllib.parse import quote_plus
 from dotenv import load_dotenv
 import os
 import redis
@@ -13,16 +12,12 @@ from cachetools import TTLCache
 load_dotenv()
 
 # دریافت مقادیر از متغیرهای محیطی
-MYSQL_USER = os.getenv("MYSQL_USER")
-MYSQL_PASSWORD = os.getenv("MYSQL_PASSWORD")
-MYSQL_HOST = os.getenv("MYSQL_HOST")
-MYSQL_DATABASE = os.getenv("MYSQL_DATABASE")
 REDIS_HOST = os.getenv("REDIS_HOST", "localhost")
 REDIS_PORT = int(os.getenv("REDIS_PORT", 6379))
 REDIS_DB = int(os.getenv("REDIS_DB", 0))
 
-# ساختن رشته اتصال به دیتابیس
-DATABASE_URL = f"mysql+pymysql://{MYSQL_USER}:{quote_plus(MYSQL_PASSWORD)}@{MYSQL_HOST}/{MYSQL_DATABASE}"
+# Single database URL built in config.py (DB_* env vars)
+from config import DATABASE_URL
 
 # تنظیمات SQLAlchemy با استفاده از QueuePool
 engine = create_engine(
