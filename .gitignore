@@ -43,3 +43,9 @@ venv*/
 # Windows files
 Thumbs.db
 ehthumbs.db
+
+# Runtime artifacts
+logs/
+.cache
+.cache-*
+.pytest_cache/
