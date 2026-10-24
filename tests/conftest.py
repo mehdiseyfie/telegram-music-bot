@@ -26,7 +26,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import database_service.database as database
-from database_service.database import crud, models
+from database_service.database import models
 
 _real_connect = socket.socket.connect
 _real_connect_ex = socket.socket.connect_ex
@@ -44,39 +44,6 @@ def _no_network(monkeypatch):
 
     monkeypatch.setattr(socket.socket, 'connect', guard(_real_connect))
     monkeypatch.setattr(socket.socket, 'connect_ex', guard(_real_connect_ex))
-
-
-class FakeRedis:
-    """Dict-backed stand-in for the sync redis client used by crud.py."""
-
-    def __init__(self):
-        self.store = {}
-
-    def get(self, key):
-        return self.store.get(key)
-
-    def setex(self, key, ttl, value):
-        self.store[key] = value
-        return True
-
-    def delete(self, *keys):
-        return sum(self.store.pop(key, None) is not None for key in keys)
-
-
-@pytest.fixture
-def fake_redis(monkeypatch):
-    redis = FakeRedis()
-    monkeypatch.setattr(crud, 'redis_client', redis)
-    return redis
-
-
-@pytest.fixture(autouse=True)
-def _clear_crud_caches():
-    crud.user_cache.clear()
-    crud.language_cache.clear()
-    yield
-    crud.user_cache.clear()
-    crud.language_cache.clear()
 
 
 @pytest.fixture

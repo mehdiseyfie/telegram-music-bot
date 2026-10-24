@@ -6,7 +6,6 @@ from dotenv import load_dotenv
 import os
 import redis
 from redis import ConnectionPool
-from cachetools import TTLCache
 
 # بارگذاری مقادیر از فایل .env
 load_dotenv()
@@ -41,10 +40,6 @@ redis_pool = ConnectionPool(
     max_connections=100
 )
 redis_client = redis.Redis(connection_pool=redis_pool)
-
-# تنظیمات TTLCache
-user_cache = TTLCache(maxsize=100000, ttl=3600)  # Cache for 1 hour
-language_cache = TTLCache(maxsize=100000, ttl=3600)  # Cache for 1 hour
 
 def get_db():
     db = SessionLocal()

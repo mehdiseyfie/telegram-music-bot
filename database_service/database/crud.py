@@ -1,8 +1,7 @@
 #crud.py
 from sqlalchemy.orm import Session, joinedload
-from . import models, redis_client, user_cache, language_cache
+from . import models
 from typing import Optional, List, Dict
-import json
 import logging
 from sqlalchemy.exc import SQLAlchemyError
 from datetime import datetime
@@ -10,22 +9,11 @@ import uuid
 
 logger = logging.getLogger(__name__)
 
-CACHE_EXPIRATION = 3600  # 1 hour in seconds
 BULK_INSERT_BATCH_SIZE = 1000  # Adjust based on your database limits
 
 def get_user(db: Session, telegram_id: int) -> Optional[models.User]:
-    # Try to get user from Redis cache
-    user_cache_key = f"user:{telegram_id}"
-    cached_user = redis_client.get(user_cache_key)
-    if cached_user:
-        return models.User(**json.loads(cached_user))
-
-    # If not in cache, query the database
-    user = db.query(models.User).filter(models.User.telegram_id == telegram_id).first()
-    if user:
-        # Cache the user in Redis
-        redis_client.setex(user_cache_key, CACHE_EXPIRATION, json.dumps(user.to_dict()))
-    return user
+    # Not cached: telegram_id is indexed, and a cached copy goes stale after writes
+    return db.query(models.User).filter(models.User.telegram_id == telegram_id).first()
 
 def get_user_with_playlists(db: Session, telegram_id: int):
     return db.query(models.User).options(joinedload(models.User.playlists)).filter(models.User.telegram_id == telegram_id).first()
@@ -35,9 +23,6 @@ def create_user(db: Session, telegram_id: int, username: Optional[str] = None) -
         db.add(db_user)
         db.commit()
         db.refresh(db_user)
-        # Cache the new user
-        user_cache_key = f"user:{telegram_id}"
-        redis_client.setex(user_cache_key, CACHE_EXPIRATION, json.dumps(db_user.to_dict()))
         return db_user
     except SQLAlchemyError as e:
         logger.error(f"Error creating user: {str(e)}")
@@ -86,10 +71,6 @@ def update_user_language(db: Session, telegram_id: int, language: str) -> Option
         if db_user:
             db_user.language = language
             db.commit()
-
-            # Clear user and language caches
-            user_cache.pop(telegram_id, None)
-            language_cache.pop(telegram_id, None)
 
             # Notify connected clients (implementation depends on your bot architecture)
             notify_language_update(telegram_id, language)

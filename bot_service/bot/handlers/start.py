@@ -285,10 +285,7 @@ async def handle_message(update: Update, context: CallbackContext) -> None:
             user = await asyncio.to_thread(create_user, db, update.effective_user.id, update.effective_user.username)
         context.user_data['language'] = 'en'  # Default language
     else:
-        if hasattr(user, 'language'):
-            context.user_data['language'] = user.language
-        else:
-            context.user_data['language'] = 'en'  # Set a default language
+        context.user_data['language'] = db_user.language or 'en'
 
     if 'language' not in context.user_data:
         await show_language_menu(update, context)

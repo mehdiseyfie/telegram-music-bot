@@ -18,7 +18,7 @@ from bot_service.bot.middlewares import rate_limiter
 from database_service.database import crud, models
 
 
-async def test_bug3_handlers_do_not_leak_pool_connections(tmp_path, monkeypatch, fake_redis, make_update, make_context):
+async def test_bug3_handlers_do_not_leak_pool_connections(tmp_path, monkeypatch, make_update, make_context):
     engine = create_engine(f"sqlite:///{tmp_path / 'pool.db'}", connect_args={'check_same_thread': False}, poolclass=QueuePool,
                            pool_size=2, max_overflow=0, pool_timeout=0.1)
     models.Base.metadata.create_all(engine)
@@ -34,7 +34,7 @@ async def test_bug3_handlers_do_not_leak_pool_connections(tmp_path, monkeypatch,
         await start.handle_message(make_update(text='hello', user_id=telegram_id), make_context())
 
 
-async def test_bug4_get_db_user_can_be_called_twice(db, session_local, fake_redis):
+async def test_bug4_get_db_user_can_be_called_twice(db, session_local):
     db.add(models.User(id='u-1', telegram_id=1))
     db.commit()
 
@@ -42,10 +42,8 @@ async def test_bug4_get_db_user_can_be_called_twice(db, session_local, fake_redi
     assert (await start.get_db_user(1)).id == 'u-1'
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="#5 get_user returns a detached User rebuilt from Redis, so the language change is never saved")
-def test_bug5_language_change_is_persisted(db, fake_redis):
-    crud.create_user(db, 42, 'alice')  # also caches user:42 in Redis
+def test_bug5_language_change_is_persisted(db):
+    crud.create_user(db, 42, 'alice')
 
     crud.update_user_language(db, 42, 'fa')
 
@@ -67,7 +65,7 @@ async def test_bug6_rate_limited_update_stops_handler_chain(make_update, make_co
 
 @pytest.mark.xfail(strict=True, raises=IntegrityError,
                    reason="#15 start_command caches None in user_data, so a second /start creates the user again")
-async def test_bug15_second_start_does_not_recreate_user(monkeypatch, db, session_local, fake_redis, make_update, make_context):
+async def test_bug15_second_start_does_not_recreate_user(monkeypatch, db, session_local, make_update, make_context):
     monkeypatch.setattr(start, 'force_subscription', AsyncMock(return_value=True))
     monkeypatch.setattr(start, 'get_db_user', AsyncMock(return_value=None))
     monkeypatch.setattr(start, 'show_main_menu', AsyncMock())

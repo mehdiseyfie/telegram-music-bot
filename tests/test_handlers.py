@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import database_service.database as database
+from database_service.database import models
 from bot_service.bot.handlers import playlist, search, start
 from bot_service.bot.utils import helpers
 from bot_service.bot.utils.language import LANGS, get_text
@@ -103,6 +104,16 @@ async def test_start_command_uses_existing_user_language(subscribed, monkeypatch
 
     create_user.assert_not_called()
     assert context.user_data['language'] == 'en'
+
+
+async def test_handle_message_takes_language_from_database(subscribed, db, session_local, make_update, make_context):
+    db.add(models.User(id='u-1', telegram_id=10, language='fa'))
+    db.commit()
+    context = make_context()
+
+    await start.handle_message(make_update(text='hello', user_id=10), context)
+
+    assert context.user_data['language'] == 'fa'
 
 
 async def test_genre_buttons_first_page(make_update, make_context, callback_data_of):
