@@ -3,13 +3,13 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import CallbackContext
 from ..services.spotify import create_playlist, create_playlist_from_song,sp, create_playlist_from_genre
 from spotify_service.spotify.cache import cached_get_recommendations
-from logging_config import setup_logging
+import logging
 from database_service.database.crud import create_playlist_for_database, get_user, create_playlist_tracks_bulk, update_playlist_track_count
 import asyncio
 from database_service.database import get_db
 from ..utils.language import get_text
 from config import SPOTIFY_USERNAME
-logger = setup_logging(logstash_host='localhost', logstash_port=5000)
+logger = logging.getLogger(__name__)
 
 async def create_playlist_from_inline(update: Update, context: CallbackContext) -> None:
     chosen_result = update.chosen_inline_result

@@ -2,7 +2,7 @@
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, InlineQueryResultArticle, InputTextMessageContent
 from telegram.ext import ContextTypes, CallbackContext
 from ..utils.helpers import check_membership, force_subscription
-from logging_config import setup_logging
+import logging
 from .search import mood_command
 from ..utils.language import get_text, set_user_language
 from .playlist import create_playlist_with_count
@@ -16,7 +16,7 @@ from telegram.ext import InlineQueryHandler
 from telegram import InlineQuery
 
 
-logger = setup_logging(logstash_host='localhost', logstash_port=5000)
+logger = logging.getLogger(__name__)
 
 # Use in-memory cache for frequently accessed data
 user_cache = TTLCache(maxsize=10000, ttl=3600)  # Cache user data for 1 hour

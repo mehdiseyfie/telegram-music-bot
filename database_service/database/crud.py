@@ -3,13 +3,13 @@ from sqlalchemy.orm import Session, joinedload
 from . import models, redis_client, user_cache, language_cache
 from typing import Optional, List, Dict
 import json
-from logging_config import setup_logging
+import logging
 from sqlalchemy.exc import SQLAlchemyError
 from datetime import datetime
 from cachetools import cached
 import uuid
 
-logger = setup_logging(logstash_host='localhost', logstash_port=5000)
+logger = logging.getLogger(__name__)
 
 CACHE_EXPIRATION = 3600  # 1 hour in seconds
 BULK_INSERT_BATCH_SIZE = 1000  # Adjust based on your database limits

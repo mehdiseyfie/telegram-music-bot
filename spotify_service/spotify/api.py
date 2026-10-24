@@ -3,7 +3,7 @@ import spotipy
 from spotipy.oauth2 import SpotifyClientCredentials
 import os
 import asyncio
-from logging_config import setup_logging
+import logging
 from asyncio_throttle import Throttler
 from typing import Dict, Any
 from tenacity import retry, stop_after_attempt, wait_exponential
@@ -16,7 +16,7 @@ client_credentials_manager = SpotifyClientCredentials(
 
 sp = spotipy.Spotify(client_credentials_manager=client_credentials_manager)
 
-logger = setup_logging(logstash_host='localhost', logstash_port=5000)
+logger = logging.getLogger(__name__)
 
 throttler = Throttler(rate_limit=1000, period=3600)  # 1000 requests per hour
 

@@ -5,7 +5,6 @@ from pydantic import BaseModel
 import httpx
 import logging
 import asyncio
-from logging_config import setup_logging
 from typing import List, Optional
 from tenacity import retry, stop_after_attempt, wait_exponential, RetryError
 from functools import wraps
@@ -55,7 +54,7 @@ app = FastAPI(title="Spotify Bot API Gateway", version="1.0.0")
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
-logger = setup_logging(logstash_host='localhost', logstash_port=5000)
+logger = logging.getLogger(__name__)
 
 # Add database connection pooling and retry logic
 engine = create_engine(

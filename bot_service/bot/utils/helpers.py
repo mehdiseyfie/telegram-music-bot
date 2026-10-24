@@ -1,8 +1,8 @@
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, InlineQueryResultArticle, InputTextMessageContent
 from telegram.ext import ContextTypes
-from logging_config import setup_logging
+import logging
 
-logger = setup_logging(logstash_host='localhost', logstash_port=5000)
+logger = logging.getLogger(__name__)
 
 CHANNEL_USERNAME = "@AR_MUSICLAND"
 CHANNEL_INVITE_LINK = "https://t.me/AR_MUSICLAND"

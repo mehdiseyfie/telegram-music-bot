@@ -103,6 +103,11 @@ REDIS_DB=0
 # Application Settings
 DEBUG=False
 LOG_LEVEL=INFO
+
+# Optional: ship logs to Logstash (off by default)
+LOGSTASH_ENABLED=false
+LOGSTASH_HOST=localhost
+LOGSTASH_PORT=5000
 ```
 
 ### 6. Obtain API Credentials

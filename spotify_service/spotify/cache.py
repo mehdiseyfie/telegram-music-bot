@@ -3,11 +3,11 @@ import json
 from typing import Dict, Any, List
 from .api import search_track, get_artist, get_recommendations, spotify_search
 from .redis_client import get_redis_pool
-from logging_config import setup_logging
+import logging
 
 CACHE_EXPIRATION = 3600  # 1 hour in seconds
 
-logger = setup_logging(logstash_host='localhost', logstash_port=5000)
+logger = logging.getLogger(__name__)
 
 async def cached_operation(operation, cache_key, *args, **kwargs):
     redis = await get_redis_pool()

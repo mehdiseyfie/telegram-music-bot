@@ -1,5 +1,5 @@
 #local spotify.py
-from logging_config import setup_logging
+import logging
 import spotipy
 from spotipy.oauth2 import SpotifyClientCredentials
 from spotipy.exceptions import SpotifyException
@@ -13,7 +13,7 @@ from spotify_service.spotify.redis_client import get_redis_client
 import json
 
 
-logger = setup_logging(logstash_host='localhost', logstash_port=5000)
+logger = logging.getLogger(__name__)
 auth_manager = SpotifyClientCredentials(
     client_id=SPOTIFY_CLIENT_ID,
     client_secret=SPOTIFY_CLIENT_SECRET

@@ -3,10 +3,9 @@ from bot_service.bot import create_application
 from logging_config import setup_logging
 
 def main():
-    # Configure logging
+    # Configure logging once for the whole process
     setup_logging()
-    
-    logger = setup_logging(logstash_host='localhost', logstash_port=5000)
+    logger = logging.getLogger(__name__)
     logger.info("Starting bot...")
 
     # Create the bot application (handlers and rate limiter are registered there)

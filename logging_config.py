@@ -1,11 +1,15 @@
 import logging
-from logstash_async.handler import AsynchronousLogstashHandler
 from logging.handlers import RotatingFileHandler, TimedRotatingFileHandler
 import os
 
 _logger = None
 
-def setup_logging(log_dir='logs', logstash_host='localhost', logstash_port=5000):
+def setup_logging(log_dir='logs'):
+    """Configure the root logger. Call once, from the process entrypoint (run.py).
+
+    Logstash shipping is off by default. Set LOGSTASH_ENABLED=true to turn it on;
+    LOGSTASH_HOST (default localhost) and LOGSTASH_PORT (default 5000) pick the target.
+    """
     global _logger
     if _logger is not None:
         return _logger
@@ -49,17 +53,19 @@ def setup_logging(log_dir='logs', logstash_host='localhost', logstash_port=5000)
     error_file_handler.setFormatter(formatter)
     root_logger.addHandler(error_file_handler)
 
-    # Logstash handler
-    try:
-        logstash_handler = AsynchronousLogstashHandler(
-            host=logstash_host,
-            port=logstash_port,
-            database_path=os.path.join(log_dir, 'logstash_queue.db')
-        )
-        logstash_handler.setFormatter(formatter)
-        root_logger.addHandler(logstash_handler)
-    except Exception as e:
-        root_logger.error(f"Failed to initialize Logstash handler: {e}")
+    # Logstash handler (optional, off by default)
+    if os.getenv('LOGSTASH_ENABLED', 'false').lower() in ('true', '1', 't'):
+        try:
+            from logstash_async.handler import AsynchronousLogstashHandler
+            logstash_handler = AsynchronousLogstashHandler(
+                host=os.getenv('LOGSTASH_HOST', 'localhost'),
+                port=int(os.getenv('LOGSTASH_PORT', 5000)),
+                database_path=os.path.join(log_dir, 'logstash_queue.db')
+            )
+            logstash_handler.setFormatter(formatter)
+            root_logger.addHandler(logstash_handler)
+        except Exception as e:
+            root_logger.error(f"Failed to initialize Logstash handler: {e}")
 
     _logger = root_logger
     return _logger

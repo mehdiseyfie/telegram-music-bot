@@ -2,12 +2,12 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, InputTe
 from telegram.ext import CallbackContext, ContextTypes
 from telegram.error import BadRequest
 from ..utils.helpers import check_membership
-from logging_config import setup_logging
+import logging
 from spotify_service.spotify.cache import cached_spotify_search
 from ..utils.language import get_text
 import asyncio
 
-logger = setup_logging(logstash_host='localhost', logstash_port=5000)
+logger = logging.getLogger(__name__)
 
 async def genre_command(update: Update, context: CallbackContext) -> None:
     await update.message.reply_text("To search for a genre, type '@AR_MUSICLAND_BOT genre:' followed by the genre name in any chat. For example: @AR_MUSICLAND_BOT genre: rock")
