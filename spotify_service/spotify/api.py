@@ -7,8 +7,9 @@ import logging
 from asyncio_throttle import Throttler
 from typing import Dict, Any
 from tenacity import retry, stop_after_attempt, wait_exponential
-from config import SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET
+from config import SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, require_spotify_credentials
 
+require_spotify_credentials()
 client_credentials_manager = SpotifyClientCredentials(
     client_id=SPOTIFY_CLIENT_ID,
     client_secret=SPOTIFY_CLIENT_SECRET

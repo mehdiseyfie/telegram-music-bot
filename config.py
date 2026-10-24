@@ -18,9 +18,12 @@ SPOTIFY_USERNAME = os.getenv('SPOTIFY_USERNAME')
 # Add authentication scope
 SPOTIFY_SCOPE = 'playlist-modify-public playlist-modify-private user-read-private'
 
-# Update credentials validation
-if not all([SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_REDIRECT_URI]):
-    raise ValueError("Missing required Spotify credentials")
+# Spotify credentials are checked where a Spotify client is built, not at import,
+# so code that only needs the DB settings (Alembic, the gateway, tests) can import config.
+def require_spotify_credentials():
+    missing = [name for name in ('SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET', 'SPOTIFY_REDIRECT_URI') if not globals()[name]]
+    if missing:
+        raise ValueError(f"Missing required Spotify credentials: {', '.join(missing)}")
 
 # Database settings (DB_* is the only supported scheme)
 DB_HOST = os.getenv('DB_HOST')

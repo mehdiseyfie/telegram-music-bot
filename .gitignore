@@ -29,6 +29,7 @@ staticfiles/
 *.env
 env/
 venv/
+.venv/
 venv*/
 
 # IDEs
