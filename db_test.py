@@ -10,9 +10,9 @@ DB_PASSWORD = quote_plus(os.getenv('DB_PASSWORD'))
 
 DATABASE_URL = f"mysql+pymysql://{os.getenv('DB_USER')}:{DB_PASSWORD}@{os.getenv('DB_HOST')}:{os.getenv('DB_PORT')}/{os.getenv('DB_NAME')}"
 
-print(f"Database URL: {DATABASE_URL}")
-
 engine = create_engine(DATABASE_URL)
+
+print(f"Database URL: {engine.url.render_as_string(hide_password=True)}")
 
 try:
     with engine.connect() as connection:
