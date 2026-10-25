@@ -42,6 +42,7 @@ sp = spotipy.Spotify(auth_manager=auth_manager)
 SEARCH_PAGE_SIZE = 10
 SEARCH_MAX_OFFSET = 1000  # Spotify rejects offset + limit beyond this
 SEARCH_CACHE_TTL = 3600
+PLAYLIST_ADD_LIMIT = 100  # POST /playlists/{id}/items takes at most 100 URIs per request
 
 # Search queries for each mood offered by mood_command; tracks are drawn from them in turn
 MOOD_QUERIES = {
@@ -151,10 +152,13 @@ async def cached_spotify_search(query, search_type, limit=SEARCH_PAGE_SIZE):
 
 
 async def create_playlist(name, tracks):
+    if not tracks:
+        raise ValueError("Refusing to create an empty playlist")
     try:
         # POST /me/playlists: Development Mode no longer allows POST /users/{id}/playlists
         playlist = await asyncio.to_thread(sp.current_user_playlist_create, name, public=True, description="Created by @AR_MUSICLAND_BOT")
-        await asyncio.to_thread(sp.playlist_add_items, playlist['id'], tracks)
+        for start in range(0, len(tracks), PLAYLIST_ADD_LIMIT):
+            await asyncio.to_thread(sp.playlist_add_items, playlist['id'], tracks[start:start + PLAYLIST_ADD_LIMIT])
         logger.info(f"Playlist successfully created: {playlist['external_urls']['spotify']}")
         return playlist['external_urls']['spotify']
     except Exception as e:

@@ -247,7 +247,11 @@ async def test_chosen_inline_result_offers_track_counts(make_update, make_contex
 def playlist_deps(monkeypatch):
     deps = SimpleNamespace(
         get_or_create_user=MagicMock(return_value=SimpleNamespace(id='u-1', username='alice')),
-        create_playlist_from_genre=AsyncMock(return_value=[{'id': 'a', 'uri': 'spotify:track:a'}, {'id': 'b', 'uri': 'spotify:track:b'}]),
+        # Full track objects, as /search returns them
+        create_playlist_from_genre=AsyncMock(return_value=[
+            {'id': 'a', 'uri': 'spotify:track:a', 'name': 'A', 'artists': [{'name': 'X'}], 'album': {'name': 'L'}, 'duration_ms': 1},
+            {'id': 'b', 'uri': 'spotify:track:b', 'name': 'B', 'artists': [], 'album': None, 'duration_ms': 2},
+        ]),
         create_playlist_from_artist=AsyncMock(return_value=[{'id': 'a', 'uri': 'spotify:track:a'}]),
         create_playlist_from_mood=AsyncMock(return_value=[{'id': 'a', 'uri': 'spotify:track:a'}]),
         create_playlist_from_song=AsyncMock(return_value=[{'id': 'a', 'uri': 'spotify:track:a'}]),
@@ -257,10 +261,6 @@ def playlist_deps(monkeypatch):
         update_playlist_track_count=MagicMock(),
         sp=MagicMock(),
     )
-    deps.sp.tracks.return_value = {'tracks': [
-        {'id': 'a', 'name': 'A', 'artists': [{'name': 'X'}], 'album': {'name': 'L'}, 'duration_ms': 1},
-        {'id': 'b', 'name': 'B', 'artists': [], 'album': None, 'duration_ms': 2},
-    ]}
     for name, value in vars(deps).items():
         monkeypatch.setattr(playlist, name, value)
     monkeypatch.setattr(database, 'SessionLocal', MagicMock())
@@ -274,7 +274,7 @@ async def test_create_playlist_with_count_for_genre(playlist_deps, make_update, 
 
     playlist_deps.create_playlist_from_genre.assert_awaited_once_with('rock', target_count=50)
     assert playlist_deps.get_or_create_user.call_args.args[1:] == (1, 'alice', None)
-    playlist_deps.sp.tracks.assert_called_once_with(['a', 'b'])
+    playlist_deps.sp.tracks.assert_not_called()  # rows come from the search results
     rows = playlist_deps.create_playlist_tracks_bulk.call_args.args[1]
     assert [(r['spotify_track_id'], r['artist'], r['album']) for r in rows] == \
         [('a', 'X', 'L'), ('b', 'Unknown Artist', 'Unknown Album')]
@@ -310,6 +310,18 @@ async def test_create_playlist_with_count_tells_user_when_fewer_tracks_found(pla
     playlist_deps.create_playlist.assert_awaited_once_with('Rock Genre Playlist (2 tracks)', ['spotify:track:a', 'spotify:track:b'])
     text = update.callback_query.edit_message_text.await_args.kwargs['text']
     assert 'only found 2 of the 50 tracks' in text
+
+
+async def test_create_playlist_with_count_creates_nothing_when_search_finds_nothing(playlist_deps, make_update, make_context):
+    playlist_deps.create_playlist_from_genre.return_value = []
+    update = make_update(callback_data='50_genre_rock')
+
+    await playlist.create_playlist_with_count(update, make_context({'language': 'en'}), 50, 'genre_rock')
+
+    playlist_deps.create_playlist.assert_not_awaited()
+    playlist_deps.create_playlist_for_database.assert_not_called()
+    text = update.callback_query.edit_message_text.await_args.kwargs['text']
+    assert text == LANGS['en']['playlist_no_tracks']
 
 
 async def test_create_playlist_with_count_reports_failure(playlist_deps, make_update, make_context):

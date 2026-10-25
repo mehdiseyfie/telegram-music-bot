@@ -34,7 +34,8 @@ LANGS = {
         'explore_more_music': "Explore More Music",
         'playlist_created': "Your personalized playlist '{}' has been created with high precision! 🎉\nEnjoy your music here: {}",
         'playlist_creation_error': "Oops! We encountered an issue while crafting your perfect playlist. Let's try again!",
-        'playlist_fewer_tracks': "Spotify search only found {} of the {} tracks you asked for."
+        'playlist_fewer_tracks': "Spotify search only found {} of the {} tracks you asked for.",
+        'playlist_no_tracks': "Spotify search found no tracks for this, so no playlist was created. Try another choice!"
     },
     
     'fa': {
@@ -70,7 +71,8 @@ LANGS = {
         'explore_more_music': "کاوش موسیقی بیشتر",
         'playlist_created': "پلی‌لیست شخصی‌سازی شده شما با نام '{}' با دقت بالا ایجاد شد! 🎉\nموسیقی خود را اینجا گوش دهید: {}",
         'playlist_creation_error': "اوه! در ساخت پلی‌لیست دلخواه شما مشکلی پیش آمد. دوباره امتحان کنیم!",
-        'playlist_fewer_tracks': "جستجوی اسپاتیفای فقط {} آهنگ از {} آهنگ درخواستی شما را پیدا کرد."
+        'playlist_fewer_tracks': "جستجوی اسپاتیفای فقط {} آهنگ از {} آهنگ درخواستی شما را پیدا کرد.",
+        'playlist_no_tracks': "جستجوی اسپاتیفای آهنگی برای این انتخاب پیدا نکرد، بنابراین پلی‌لیستی ساخته نشد. انتخاب دیگری را امتحان کنید!"
     }
 }
 

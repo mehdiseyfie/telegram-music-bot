@@ -159,8 +159,29 @@ async def test_create_playlist_from_song_without_artist_genres(bot_sp, monkeypat
     search_tracks.assert_awaited_once_with(['artist:"Artist"'], 5)
 
 
+@pytest.mark.parametrize('count, chunks', [(1, [1]), (100, [100]), (250, [100, 100, 50])])
+async def test_create_playlist_adds_items_in_chunks_of_100(bot_sp, count, chunks):
+    bot_sp.current_user_playlist_create.return_value = {'id': 'p1', 'external_urls': {'spotify': 'url'}}
+    uris = [f'spotify:track:{i}' for i in range(count)]
+
+    await bot_spotify.create_playlist('Mix', uris)
+
+    calls = bot_sp.playlist_add_items.call_args_list
+    assert [len(c.args[1]) for c in calls] == chunks
+    assert [uri for c in calls for uri in c.args[1]] == uris
+    assert all(c.args[0] == 'p1' for c in calls)
+
+
+async def test_create_playlist_refuses_empty_track_list(bot_sp):
+    with pytest.raises(ValueError):
+        await bot_spotify.create_playlist('Mix', [])
+
+    bot_sp.current_user_playlist_create.assert_not_called()
+
+
 # Endpoints that Development Mode removed or restricts (#2)
-REMOVED_CALLS = re.compile(r'\bsp\.(recommendations|audio_features|artist_related_artists|artist_top_tracks|user_playlist_create)\b'
+REMOVED_CALLS = re.compile(r'\bsp\.(recommendations|audio_features|artist_related_artists|artist_top_tracks|user_playlist_create'
+                           r'|tracks|artists|albums)\b'
                            r'|cached_get_recommendations')
 
 

@@ -44,6 +44,12 @@ async def create_playlist_with_count(update: Update, context: CallbackContext, t
             tracks = await create_playlist_from_artist(artist['name'], target_count=track_count)
             playlist_title = f"Playlist inspired by {artist['name']}"
 
+        if not tracks:
+            # Nothing to add, so don't leave an empty playlist on the bot's account
+            reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("Back to Menu", callback_data='menu')]])
+            await update.callback_query.edit_message_text(text=get_text(context, 'playlist_no_tracks'), reply_markup=reply_markup)
+            return
+
         # Search may run out before track_count; name the playlist after what was found
         track_uris = [t['uri'] for t in tracks]
         playlist_name = f"{playlist_title} ({len(track_uris)} tracks)"
@@ -52,13 +58,10 @@ async def create_playlist_with_count(update: Update, context: CallbackContext, t
         
         with database.SessionLocal() as db:
             db_playlist = await asyncio.to_thread(create_playlist_for_database, db, user.id, playlist_link, playlist_name, f"Created by @AR_MUSICLAND_BOT", created_by=user.username, mood=mood if data_type == 'mood' else None)
-            # Fetch track details in bulk
-            tracks_info = await asyncio.to_thread(sp.tracks, [uri.split(':')[-1] for uri in track_uris])
-            logger.debug(f"Tracks info: {tracks_info}")
         
-            # Prepare bulk insert data with error handling
+            # Search results already carry the track details (batch GET /tracks is gone in Development Mode)
             tracks_data = []
-            for track in tracks_info['tracks']:
+            for track in tracks:
                 try:
                     tracks_data.append({
                         'playlist_id': db_playlist.spotify_playlist_id,
