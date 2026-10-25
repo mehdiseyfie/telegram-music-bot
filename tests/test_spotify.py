@@ -1,10 +1,13 @@
 import json
+import pathlib
+import re
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from spotipy.oauth2 import SpotifyOauthError
 
 import config
+from bot_service.bot.handlers import playlist
 from bot_service.bot.services import spotify as bot_spotify
 from spotify_service.spotify import api, cache
 
@@ -18,34 +21,185 @@ def bot_sp(monkeypatch):
 
 # --- bot_service/bot/services/spotify.py ---
 
-def test_calculate_similarity():
-    features = {'danceability': 0.5, 'energy': 0.5, 'valence': 0.5, 'acousticness': 0.5, 'instrumentalness': 0.5}
-
-    assert bot_spotify.calculate_similarity(features, features) == 1.0
-    assert bot_spotify.calculate_similarity(features, {**features, 'energy': 1.0}) == pytest.approx(0.9)
-
-
-async def test_get_recommendations_trims_seeds_and_filters_params(bot_sp):
-    bot_sp.recommendations.return_value = {'tracks': [{'id': 'a'}, {'id': 'b'}]}
-
-    result = await bot_spotify.get_recommendations(
-        seed_tracks=['t1', 't2', 't3'], seed_artists=['a1', 'a2'], seed_genres=['rock', 'pop', 'jazz'],
-        limit=10, target_energy=0.7, target_valence=3, min_popularity=40, unknown=1)
-
-    assert result == ['a', 'b']
-    bot_sp.recommendations.assert_called_once_with(
-        limit=20, seed_tracks=['t1', 't2'], seed_artists=['a1'], seed_genres=['rock', 'pop'],
-        target_energy=0.7, min_popularity=40)
+def search_page(ids, has_next=True):
+    """One /search response page; None ids stand for the null items search sometimes returns."""
+    items = [None if i is None else {'id': i, 'uri': f'spotify:track:{i}', 'name': i.upper()} for i in ids]
+    return {'tracks': {'items': items, 'next': 'more' if has_next else None}}
 
 
-async def test_create_playlist_from_genre_dedupes_and_caps(monkeypatch):
-    get_recommendations = AsyncMock(side_effect=[['a', 'b'], ['b', 'c', 'd']])
-    monkeypatch.setattr(bot_spotify, 'get_recommendations', get_recommendations)
+def page_of(prefix, n=10):
+    return [f'{prefix}{i}' for i in range(n)]
 
-    tracks = await bot_spotify.create_playlist_from_genre('rock', target_count=3)
 
-    assert len(tracks) == 3 and set(tracks) <= {'a', 'b', 'c', 'd'}
-    assert get_recommendations.await_count == 2
+async def test_search_tracks_paginates_by_ten_and_stops_at_target(bot_sp):
+    bot_sp.search.side_effect = [search_page(page_of('a')), search_page(page_of('b')), search_page(page_of('c'))]
+
+    tracks = await bot_spotify.search_tracks(['genre:"rock"'], 25)
+
+    assert [t['id'] for t in tracks] == page_of('a') + page_of('b') + page_of('c', 5)
+    assert [c.kwargs for c in bot_sp.search.call_args_list] == [
+        {'q': 'genre:"rock"', 'type': 'track', 'limit': 10, 'offset': offset} for offset in (0, 10, 20)]
+
+
+async def test_search_tracks_dedupes_and_skips_null_items(bot_sp):
+    bot_sp.search.side_effect = [search_page(['a', 'b', None, 'a'] + page_of('x', 6)),
+                                 search_page(['b', 'c'], has_next=False)]
+
+    tracks = await bot_spotify.search_tracks(['q'], 50)
+
+    assert [t['id'] for t in tracks] == ['a', 'b'] + page_of('x', 6) + ['c']
+
+
+async def test_search_tracks_returns_what_it_found_when_results_run_out(bot_sp):
+    bot_sp.search.side_effect = [search_page(page_of('a')), search_page(['b1', 'b2'], has_next=False)]
+
+    tracks = await bot_spotify.search_tracks(['q'], 100)
+
+    assert len(tracks) == 12
+    assert bot_sp.search.call_count == 2
+
+
+async def test_search_tracks_stops_when_spotify_reports_no_next_page(bot_sp):
+    bot_sp.search.return_value = search_page(page_of('a'), has_next=False)
+
+    assert len(await bot_spotify.search_tracks(['q'], 100)) == 10
+    bot_sp.search.assert_called_once()
+
+
+async def test_search_tracks_respects_spotify_offset_limit(bot_sp):
+    pages = iter(range(1000))
+    bot_sp.search.side_effect = lambda **kwargs: search_page(page_of(f'p{next(pages)}-'))
+
+    tracks = await bot_spotify.search_tracks(['q'], 5000)
+
+    assert len(tracks) == 1000
+    assert bot_sp.search.call_args.kwargs['offset'] == 990
+
+
+async def test_search_tracks_takes_pages_from_each_query_in_turn(bot_sp):
+    pages = {'q1': [search_page(page_of('a')), search_page(page_of('c'))],
+             'q2': [search_page(['b1'], has_next=False)]}
+    bot_sp.search.side_effect = lambda q, **kwargs: pages[q].pop(0)
+
+    tracks = await bot_spotify.search_tracks(['q1', 'q2'], 15)
+
+    assert [t['id'] for t in tracks] == page_of('a') + ['b1'] + page_of('c', 4)
+    assert [c.kwargs['q'] for c in bot_sp.search.call_args_list] == ['q1', 'q2', 'q1']
+
+
+async def test_search_tracks_with_no_results(bot_sp):
+    bot_sp.search.return_value = search_page([], has_next=False)
+
+    assert await bot_spotify.search_tracks(['q'], 50) == []
+
+
+@pytest.mark.parametrize('genre, queries', [
+    ('rock', ['genre:"rock"']),
+    ('hip-hop', ['genre:"hip-hop"', 'genre:"hip hop"']),
+])
+async def test_create_playlist_from_genre_searches_genre_filter(monkeypatch, genre, queries):
+    search_tracks = AsyncMock(return_value=[{'id': 'a'}])
+    monkeypatch.setattr(bot_spotify, 'search_tracks', search_tracks)
+
+    assert await bot_spotify.create_playlist_from_genre(genre, target_count=50) == [{'id': 'a'}]
+    search_tracks.assert_awaited_once_with(queries, 50)
+
+
+async def test_create_playlist_from_artist_quotes_name(monkeypatch):
+    search_tracks = AsyncMock(return_value=[])
+    monkeypatch.setattr(bot_spotify, 'search_tracks', search_tracks)
+
+    await bot_spotify.create_playlist_from_artist('The "Real" Band', target_count=10)
+
+    search_tracks.assert_awaited_once_with(['artist:"The Real Band"'], 10)
+
+
+def test_mood_queries_cover_every_mood_button():
+    moods = ["Happy", "Sad", "Energetic", "Calm", "Romantic", "Angry"]  # search.mood_command
+
+    assert sorted(bot_spotify.MOOD_QUERIES) == sorted(m.lower() for m in moods)
+    assert all(bot_spotify.MOOD_QUERIES.values())
+
+
+@pytest.mark.parametrize('mood, queries', [
+    ('happy', bot_spotify.MOOD_QUERIES['happy']),
+    ('Angry', bot_spotify.MOOD_QUERIES['angry']),
+    ('unknown', ['unknown']),
+])
+async def test_create_playlist_from_mood_uses_mood_queries(monkeypatch, mood, queries):
+    search_tracks = AsyncMock(return_value=[])
+    monkeypatch.setattr(bot_spotify, 'search_tracks', search_tracks)
+
+    await bot_spotify.create_playlist_from_mood(mood, target_count=50)
+
+    search_tracks.assert_awaited_once_with(queries, 50)
+
+
+async def test_create_playlist_from_song_uses_seed_artist_and_genres(bot_sp, monkeypatch):
+    seed = {'id': 'seed', 'uri': 'spotify:track:seed', 'name': 'Seed', 'artists': [{'id': 'ar1', 'name': 'Artist'}]}
+    bot_sp.track.return_value = seed
+    bot_sp.artist.return_value = {'genres': ['indie rock', 'dream pop', 'shoegaze']}
+    search_tracks = AsyncMock(return_value=[{'id': 'x'}, {'id': 'seed'}, {'id': 'y'}])
+    monkeypatch.setattr(bot_spotify, 'search_tracks', search_tracks)
+
+    tracks = await bot_spotify.create_playlist_from_song('seed', target_count=3)
+
+    assert [t['id'] for t in tracks] == ['seed', 'x', 'y']
+    search_tracks.assert_awaited_once_with(['artist:"Artist"', 'genre:"indie rock"', 'genre:"dream pop"'], 3)
+    bot_sp.artist.assert_called_once_with('ar1')
+
+
+async def test_create_playlist_from_song_without_artist_genres(bot_sp, monkeypatch):
+    bot_sp.track.return_value = {'id': 'seed', 'name': 'Seed', 'artists': [{'id': 'ar1', 'name': 'Artist'}]}
+    bot_sp.artist.return_value = {'genres': []}
+    search_tracks = AsyncMock(return_value=[])
+    monkeypatch.setattr(bot_spotify, 'search_tracks', search_tracks)
+
+    assert [t['id'] for t in await bot_spotify.create_playlist_from_song('seed', target_count=5)] == ['seed']
+    search_tracks.assert_awaited_once_with(['artist:"Artist"'], 5)
+
+
+# Endpoints that Development Mode removed or restricts (#2)
+REMOVED_CALLS = re.compile(r'\bsp\.(recommendations|audio_features|artist_related_artists|artist_top_tracks|user_playlist_create)\b'
+                           r'|cached_get_recommendations')
+
+
+@pytest.mark.parametrize('module', [bot_spotify, playlist])
+def test_bot_does_not_call_removed_endpoints(module):
+    assert not REMOVED_CALLS.findall(pathlib.Path(module.__file__).read_text(encoding='utf-8'))
+
+
+@pytest.fixture
+def bot_redis(monkeypatch):
+    redis = AsyncMock()
+    redis.get.return_value = None
+    monkeypatch.setattr(bot_spotify, 'get_redis_client', AsyncMock(return_value=redis))
+    return redis
+
+
+async def test_cached_spotify_search_returns_cached_value(bot_sp, bot_redis):
+    bot_redis.get.return_value = json.dumps({'cached': True})
+
+    assert await bot_spotify.cached_spotify_search('q', 'track', 10) == {'cached': True}
+    bot_sp.search.assert_not_called()
+
+
+async def test_cached_spotify_search_stores_miss(bot_sp, bot_redis):
+    bot_sp.search.return_value = {'tracks': {'items': []}}
+
+    assert await bot_spotify.cached_spotify_search('q', 'artist', 10) == {'tracks': {'items': []}}
+    bot_sp.search.assert_called_once_with(q='q', type='artist', limit=10)
+    bot_redis.setex.assert_awaited_once_with('spotify_search:q:artist:10', bot_spotify.SEARCH_CACHE_TTL,
+                                             json.dumps({'tracks': {'items': []}}))
+
+
+async def test_cached_spotify_search_works_without_redis(bot_sp, bot_redis):
+    bot_redis.get.side_effect = ConnectionError('redis down')
+    bot_sp.search.return_value = {'fresh': 1}
+
+    assert await bot_spotify.cached_spotify_search('q', 'track', 10) == {'fresh': 1}
+    bot_sp.search.assert_called_once()  # Spotify is asked once, not again after the Redis error
+    bot_redis.setex.assert_not_awaited()
 
 
 def test_client_uses_the_bots_refresh_token():

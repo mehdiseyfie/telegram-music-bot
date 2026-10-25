@@ -3,7 +3,7 @@ from telegram.ext import CallbackContext, ContextTypes
 from telegram.error import BadRequest
 from ..utils.helpers import check_membership
 import logging
-from spotify_service.spotify.cache import cached_spotify_search
+from ..services.spotify import cached_spotify_search
 from ..utils.language import get_text
 import database_service.database as database
 from database_service.database.crud import get_or_create_user

@@ -247,7 +247,10 @@ async def test_chosen_inline_result_offers_track_counts(make_update, make_contex
 def playlist_deps(monkeypatch):
     deps = SimpleNamespace(
         get_or_create_user=MagicMock(return_value=SimpleNamespace(id='u-1', username='alice')),
-        create_playlist_from_genre=AsyncMock(return_value=['spotify:track:a', 'spotify:track:b']),
+        create_playlist_from_genre=AsyncMock(return_value=[{'id': 'a', 'uri': 'spotify:track:a'}, {'id': 'b', 'uri': 'spotify:track:b'}]),
+        create_playlist_from_artist=AsyncMock(return_value=[{'id': 'a', 'uri': 'spotify:track:a'}]),
+        create_playlist_from_mood=AsyncMock(return_value=[{'id': 'a', 'uri': 'spotify:track:a'}]),
+        create_playlist_from_song=AsyncMock(return_value=[{'id': 'a', 'uri': 'spotify:track:a'}]),
         create_playlist=AsyncMock(return_value='https://open.spotify.com/playlist/p1'),
         create_playlist_for_database=MagicMock(return_value=SimpleNamespace(spotify_playlist_id='p1')),
         create_playlist_tracks_bulk=MagicMock(),
@@ -279,6 +282,34 @@ async def test_create_playlist_with_count_for_genre(playlist_deps, make_update, 
     assert playlist_deps.update_playlist_track_count.call_args.args[1:] == ('p1', 2)
     text = update.callback_query.edit_message_text.await_args.kwargs['text']
     assert 'https://open.spotify.com/playlist/p1' in text
+
+
+@pytest.mark.parametrize('callback, source, expected_args, name', [
+    ('mood_happy', 'create_playlist_from_mood', ('happy',), 'Happy Mood Playlist (1 tracks)'),
+    ('artist_ar1', 'create_playlist_from_artist', ('Some Artist',), 'Playlist inspired by Some Artist (1 tracks)'),
+    ('song_t1', 'create_playlist_from_song', ('t1',), 'Playlist inspired by Some Song (1 tracks)'),
+])
+async def test_create_playlist_with_count_sources_tracks_from_search(playlist_deps, make_update, make_context,
+                                                                     callback, source, expected_args, name):
+    playlist_deps.sp.artist.return_value = {'name': 'Some Artist'}
+    playlist_deps.sp.track.return_value = {'name': 'Some Song'}
+    update = make_update(callback_data=f'50_{callback}')
+
+    await playlist.create_playlist_with_count(update, make_context({'language': 'en'}), 50, callback)
+
+    getattr(playlist_deps, source).assert_awaited_once_with(*expected_args, target_count=50)
+    playlist_deps.create_playlist.assert_awaited_once_with(name, ['spotify:track:a'])
+    playlist_deps.sp.recommendations.assert_not_called()
+
+
+async def test_create_playlist_with_count_tells_user_when_fewer_tracks_found(playlist_deps, make_update, make_context):
+    update = make_update(callback_data='50_genre_rock')
+
+    await playlist.create_playlist_with_count(update, make_context({'language': 'en'}), 50, 'genre_rock')
+
+    playlist_deps.create_playlist.assert_awaited_once_with('Rock Genre Playlist (2 tracks)', ['spotify:track:a', 'spotify:track:b'])
+    text = update.callback_query.edit_message_text.await_args.kwargs['text']
+    assert 'only found 2 of the 50 tracks' in text
 
 
 async def test_create_playlist_with_count_reports_failure(playlist_deps, make_update, make_context):

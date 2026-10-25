@@ -1,8 +1,7 @@
 #local playlist.py
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import CallbackContext
-from ..services.spotify import create_playlist, create_playlist_from_song,sp, create_playlist_from_genre
-from spotify_service.spotify.cache import cached_get_recommendations
+from ..services.spotify import create_playlist, create_playlist_from_song,sp, create_playlist_from_genre, create_playlist_from_artist, create_playlist_from_mood
 import logging
 from database_service.database.crud import create_playlist_for_database, get_or_create_user, create_playlist_tracks_bulk, update_playlist_track_count
 import asyncio
@@ -30,24 +29,24 @@ async def create_playlist_with_count(update: Update, context: CallbackContext, t
         
         if data_type == 'mood':
             mood = data_id
-            results = sp.search(q=mood, type='track', limit=5)
-            seed_tracks = [track['id'] for track in results['tracks']['items'][:5]]
-            recommendations = await cached_get_recommendations(','.join(seed_tracks), limit=track_count)
-            track_uris = [track['uri'] for track in recommendations['tracks']]
-            playlist_name = f"{mood.capitalize()} Mood Playlist ({track_count} tracks)"
+            tracks = await create_playlist_from_mood(mood, target_count=track_count)
+            playlist_title = f"{mood.capitalize()} Mood Playlist"
         elif data_type == 'genre':
             genre = data_id
-            track_uris = await create_playlist_from_genre(genre, target_count=track_count)
-            playlist_name = f"{genre.capitalize()} Genre Playlist ({track_count} tracks)"
+            tracks = await create_playlist_from_genre(genre, target_count=track_count)
+            playlist_title = f"{genre.capitalize()} Genre Playlist"
         elif data_type in ['song', 'track']:
-            track_uris = await create_playlist_from_song(data_id, target_count=track_count)
+            tracks = await create_playlist_from_song(data_id, target_count=track_count)
             track = sp.track(data_id)
-            playlist_name = f"Playlist inspired by {track['name']} ({track_count} tracks)"
+            playlist_title = f"Playlist inspired by {track['name']}"
         elif data_type == 'artist':
             artist = sp.artist(data_id)
-            recommendations = sp.recommendations(seed_artists=[data_id], limit=track_count)
-            track_uris = [track['uri'] for track in recommendations['tracks']]
-            playlist_name = f"Playlist inspired by {artist['name']} ({track_count} tracks)"
+            tracks = await create_playlist_from_artist(artist['name'], target_count=track_count)
+            playlist_title = f"Playlist inspired by {artist['name']}"
+
+        # Search may run out before track_count; name the playlist after what was found
+        track_uris = [t['uri'] for t in tracks]
+        playlist_name = f"{playlist_title} ({len(track_uris)} tracks)"
         
         playlist_link = await create_playlist(playlist_name, track_uris)
         
@@ -80,6 +79,8 @@ async def create_playlist_with_count(update: Update, context: CallbackContext, t
             await asyncio.to_thread(update_playlist_track_count, db, db_playlist.spotify_playlist_id, len(tracks_data))
         
         response = get_text(context, 'playlist_created').format(playlist_name, playlist_link)
+        if len(track_uris) < track_count:
+            response += "\n" + get_text(context, 'playlist_fewer_tracks').format(len(track_uris), track_count)
 
         keyboard = [
             [InlineKeyboardButton("Create Another Playlist", callback_data=f"create_playlist_{data_type}_{data_id}")],
