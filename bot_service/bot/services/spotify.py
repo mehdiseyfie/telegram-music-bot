@@ -1,10 +1,11 @@
 #local spotify.py
 import logging
 import spotipy
-from spotipy.oauth2 import SpotifyClientCredentials
+from spotipy.oauth2 import SpotifyOAuth
+from spotipy.cache_handler import MemoryCacheHandler
 from spotipy.exceptions import SpotifyException
 from spotipy.oauth2 import SpotifyOauthError
-from config import SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_REDIRECT_URI, SPOTIFY_USERNAME, require_spotify_credentials
+from config import SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_REDIRECT_URI, SPOTIFY_REFRESH_TOKEN, SPOTIFY_SCOPE, require_spotify_credentials
 import random
 from collections import defaultdict
 import asyncio
@@ -14,34 +15,31 @@ import json
 
 
 logger = logging.getLogger(__name__)
-require_spotify_credentials()
-auth_manager = SpotifyClientCredentials(
+
+
+class RefreshTokenAuth(SpotifyOAuth):
+    """SpotifyOAuth that only refreshes the stored token and never falls back to an interactive login."""
+
+    def get_auth_response(self, open_browser=None):
+        raise SpotifyOauthError("The Spotify refresh token is invalid or lacks the required scope; "
+                                "run scripts/spotify_auth.py and update SPOTIFY_REFRESH_TOKEN")
+
+
+require_spotify_credentials('SPOTIFY_REFRESH_TOKEN')
+# The bot acts as its own Spotify account (playlists need a user, not just an app).
+# The seeded token is already expired, so spotipy refreshes it on the first call and whenever it expires.
+auth_manager = RefreshTokenAuth(
     client_id=SPOTIFY_CLIENT_ID,
-    client_secret=SPOTIFY_CLIENT_SECRET
+    client_secret=SPOTIFY_CLIENT_SECRET,
+    redirect_uri=SPOTIFY_REDIRECT_URI,
+    scope=SPOTIFY_SCOPE,
+    cache_handler=MemoryCacheHandler(token_info={
+        'access_token': None, 'refresh_token': SPOTIFY_REFRESH_TOKEN, 'expires_at': 0, 'scope': SPOTIFY_SCOPE}),
+    open_browser=False,
 )
 
+# One client for everything: the user token covers search as well as playlist writes
 sp = spotipy.Spotify(auth_manager=auth_manager)
-# Update the authentication setup
-# در spotify.py، یک تابع برای بازسازی توکن اضافه کنید
-async def refresh_spotify_auth():
-    global sp, auth_manager
-    try:
-        # حذف کش فعلی
-        import os
-        cache_path = f".cache-{SPOTIFY_USERNAME}"
-        if os.path.exists(cache_path):
-            os.remove(cache_path)
-        
-        # بازسازی مدیر احراز هویت
-        auth_manager = SpotifyClientCredentials(
-            client_id=SPOTIFY_CLIENT_ID,
-            client_secret=SPOTIFY_CLIENT_SECRET)
-
-        sp = spotipy.Spotify(auth_manager=auth_manager)
-        return True
-    except Exception as e:
-        logger.error(f"Failed to refresh Spotify auth: {str(e)}")
-        return False
 
 @lru_cache(maxsize=1000)
 def get_audio_features(track_id):
@@ -77,7 +75,7 @@ def calculate_similarity(seed_features, track_features):
         similarity += abs(seed_features.get(key, 0) - track_features.get(key, 0))
     return 1 - (similarity / 5)  # Normalized to a scale of 0 to 1
 
-async def get_recommendations(seed_tracks=None, seed_artists=None, seed_genres=None, limit=20, retry_auth=True, **kwargs):
+async def get_recommendations(seed_tracks=None, seed_artists=None, seed_genres=None, limit=20, **kwargs):
     try:
         essential_params = {
             'limit': min(limit * 2, 100)  # Request more tracks for further filtering
@@ -97,10 +95,6 @@ async def get_recommendations(seed_tracks=None, seed_artists=None, seed_genres=N
         recommendations = await asyncio.to_thread(sp.recommendations, **essential_params)
         return [rec['id'] for rec in recommendations['tracks']]
     except SpotifyOauthError as se:
-        if retry_auth:
-            logger.warning("Spotify auth error, attempting to refresh credentials...")
-            if await refresh_spotify_auth():
-                return await get_recommendations(seed_tracks, seed_artists, seed_genres, limit, retry_auth=False, **kwargs)
         logger.error(f"Spotify OAuth error: {str(se)}")
         raise
     except Exception as e:
@@ -204,7 +198,8 @@ async def create_playlist_from_genre(genre, target_count=100, max_iterations=10)
 
 async def create_playlist(name, tracks):
     try:
-        playlist = await asyncio.to_thread(sp.user_playlist_create, SPOTIFY_USERNAME, name, public=True, description="Created by @AR_MUSICLAND_BOT")
+        # POST /me/playlists: Development Mode no longer allows POST /users/{id}/playlists
+        playlist = await asyncio.to_thread(sp.current_user_playlist_create, name, public=True, description="Created by @AR_MUSICLAND_BOT")
         await asyncio.to_thread(sp.playlist_add_items, playlist['id'], tracks)
         logger.info(f"Playlist successfully created: {playlist['external_urls']['spotify']}")
         return playlist['external_urls']['spotify']

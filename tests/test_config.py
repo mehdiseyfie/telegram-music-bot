@@ -6,7 +6,7 @@ import pytest
 import config
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SPOTIFY_VARS = ('SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET', 'SPOTIFY_REDIRECT_URI')
+SPOTIFY_VARS = ('SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET', 'SPOTIFY_REDIRECT_URI', 'SPOTIFY_REFRESH_TOKEN')
 
 
 def exec_module(path, name, monkeypatch, **env):
@@ -37,8 +37,8 @@ def test_config_imports_without_spotify_credentials(monkeypatch):
 def test_require_spotify_credentials_names_missing_vars(monkeypatch):
     fresh = exec_module('config.py', 'config_under_test', monkeypatch, **no_spotify_env())
 
-    with pytest.raises(ValueError, match='SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_REDIRECT_URI'):
-        fresh.require_spotify_credentials()
+    with pytest.raises(ValueError, match='SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_REFRESH_TOKEN$'):
+        fresh.require_spotify_credentials('SPOTIFY_REFRESH_TOKEN')
 
 
 def test_require_spotify_credentials_passes_when_set():
@@ -51,6 +51,13 @@ def test_spotify_client_modules_fail_clearly_without_credentials(monkeypatch, mo
 
     with pytest.raises(ValueError, match='Missing required Spotify credentials: SPOTIFY_CLIENT_SECRET'):
         exec_module(module_path, 'spotify_client_under_test', monkeypatch)
+
+
+def test_bot_spotify_module_requires_refresh_token(monkeypatch):
+    monkeypatch.setattr(config, 'SPOTIFY_REFRESH_TOKEN', None)
+
+    with pytest.raises(ValueError, match='Missing required Spotify credentials: SPOTIFY_REFRESH_TOKEN'):
+        exec_module('bot_service/bot/services/spotify.py', 'spotify_client_under_test', monkeypatch)
 
 
 def test_missing_db_vars_still_raise_on_import(monkeypatch):

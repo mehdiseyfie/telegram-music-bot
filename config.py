@@ -13,15 +13,17 @@ TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
 SPOTIFY_CLIENT_ID = os.getenv('SPOTIFY_CLIENT_ID')
 SPOTIFY_CLIENT_SECRET = os.getenv('SPOTIFY_CLIENT_SECRET')
 SPOTIFY_REDIRECT_URI = os.getenv('SPOTIFY_REDIRECT_URI')
-SPOTIFY_USERNAME = os.getenv('SPOTIFY_USERNAME')
+# Refresh token for the bot's own Spotify account; print one with scripts/spotify_auth.py
+SPOTIFY_REFRESH_TOKEN = os.getenv('SPOTIFY_REFRESH_TOKEN')
 
 # Add authentication scope
 SPOTIFY_SCOPE = 'playlist-modify-public playlist-modify-private user-read-private'
 
 # Spotify credentials are checked where a Spotify client is built, not at import,
 # so code that only needs the DB settings (Alembic, the gateway, tests) can import config.
-def require_spotify_credentials():
-    missing = [name for name in ('SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET', 'SPOTIFY_REDIRECT_URI') if not globals()[name]]
+# Callers name any settings they need beyond the client ID and secret.
+def require_spotify_credentials(*extra):
+    missing = [name for name in ('SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET', *extra) if not globals()[name]]
     if missing:
         raise ValueError(f"Missing required Spotify credentials: {', '.join(missing)}")
 

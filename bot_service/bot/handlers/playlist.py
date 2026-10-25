@@ -8,7 +8,6 @@ from database_service.database.crud import create_playlist_for_database, get_or_
 import asyncio
 import database_service.database as database
 from ..utils.language import get_text
-from config import SPOTIFY_USERNAME
 logger = logging.getLogger(__name__)
 
 async def create_playlist_from_inline(update: Update, context: CallbackContext) -> None:
@@ -22,15 +21,6 @@ async def create_playlist_from_inline(update: Update, context: CallbackContext) 
     await context.bot.send_message(chat_id=update.effective_user.id, 
                                    text='How many tracks do you want in your playlist?', 
                                    reply_markup=reply_markup)
-async def create_playlist_async(name, tracks):
-    try:
-        playlist = await asyncio.to_thread(sp.user_playlist_create, SPOTIFY_USERNAME, name, public=True, description="Created by @AR_MUSICLAND_BOT")
-        await asyncio.to_thread(sp.playlist_add_items, playlist['id'], tracks)
-        logger.info(f"Playlist successfully created: {playlist['external_urls']['spotify']}")
-        return playlist['external_urls']['spotify']
-    except Exception as e:
-        logger.error(f"Error in create_playlist_async: {str(e)}")
-        raise
 async def create_playlist_with_count(update: Update, context: CallbackContext, track_count: int, callback_data: str):
     data_type, data_id = callback_data.split('_', 1)
     try:
@@ -59,7 +49,7 @@ async def create_playlist_with_count(update: Update, context: CallbackContext, t
             track_uris = [track['uri'] for track in recommendations['tracks']]
             playlist_name = f"Playlist inspired by {artist['name']} ({track_count} tracks)"
         
-        playlist_link = await create_playlist_async(playlist_name, track_uris)
+        playlist_link = await create_playlist(playlist_name, track_uris)
         
         with database.SessionLocal() as db:
             db_playlist = await asyncio.to_thread(create_playlist_for_database, db, user.id, playlist_link, playlist_name, f"Created by @AR_MUSICLAND_BOT", created_by=user.username, mood=mood if data_type == 'mood' else None)

@@ -2,7 +2,9 @@ import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from spotipy.oauth2 import SpotifyOauthError
 
+import config
 from bot_service.bot.services import spotify as bot_spotify
 from spotify_service.spotify import api, cache
 
@@ -46,14 +48,38 @@ async def test_create_playlist_from_genre_dedupes_and_caps(monkeypatch):
     assert get_recommendations.await_count == 2
 
 
+def test_client_uses_the_bots_refresh_token():
+    auth = bot_spotify.sp.auth_manager
+
+    assert isinstance(auth, bot_spotify.RefreshTokenAuth)
+    assert auth.cache_handler.get_cached_token()['refresh_token'] == 'test-refresh-token'
+    assert auth.scope == auth._normalize_scope(config.SPOTIFY_SCOPE)
+
+
+def test_refresh_token_auth_never_prompts_for_login():
+    with pytest.raises(SpotifyOauthError, match='spotify_auth.py'):
+        bot_spotify.auth_manager.get_auth_response()
+
+
+def test_expired_token_is_refreshed_with_stored_refresh_token(monkeypatch):
+    refreshed = {'access_token': 'fresh', 'refresh_token': 'test-refresh-token', 'expires_at': 2**40,
+                 'scope': config.SPOTIFY_SCOPE}
+    refresh = MagicMock(return_value=refreshed)
+    monkeypatch.setattr(bot_spotify.auth_manager, 'refresh_access_token', refresh)
+
+    assert bot_spotify.auth_manager.get_access_token(as_dict=False) == 'fresh'
+    refresh.assert_called_once_with('test-refresh-token')
+
+
 async def test_create_playlist_returns_url(bot_sp):
-    bot_sp.user_playlist_create.return_value = {
+    bot_sp.current_user_playlist_create.return_value = {
         'id': 'p1', 'external_urls': {'spotify': 'https://open.spotify.com/playlist/p1'}}
 
     url = await bot_spotify.create_playlist('My Mix', ['spotify:track:a'])
 
     assert url == 'https://open.spotify.com/playlist/p1'
-    assert bot_sp.user_playlist_create.call_args.args[:2] == ('test-spotify-user', 'My Mix')
+    assert bot_sp.current_user_playlist_create.call_args.args == ('My Mix',)
+    bot_sp.user_playlist_create.assert_not_called()
     bot_sp.playlist_add_items.assert_called_once_with('p1', ['spotify:track:a'])
 
 

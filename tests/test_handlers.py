@@ -248,7 +248,7 @@ def playlist_deps(monkeypatch):
     deps = SimpleNamespace(
         get_or_create_user=MagicMock(return_value=SimpleNamespace(id='u-1', username='alice')),
         create_playlist_from_genre=AsyncMock(return_value=['spotify:track:a', 'spotify:track:b']),
-        create_playlist_async=AsyncMock(return_value='https://open.spotify.com/playlist/p1'),
+        create_playlist=AsyncMock(return_value='https://open.spotify.com/playlist/p1'),
         create_playlist_for_database=MagicMock(return_value=SimpleNamespace(spotify_playlist_id='p1')),
         create_playlist_tracks_bulk=MagicMock(),
         update_playlist_track_count=MagicMock(),
@@ -287,7 +287,7 @@ async def test_create_playlist_with_count_reports_failure(playlist_deps, make_up
 
     await playlist.create_playlist_with_count(update, make_context(), 50, 'genre_rock')
 
-    playlist_deps.create_playlist_async.assert_not_awaited()
+    playlist_deps.create_playlist.assert_not_awaited()
     assert update.callback_query.edit_message_text.await_args.kwargs['text'].startswith('Oops!')
 
 

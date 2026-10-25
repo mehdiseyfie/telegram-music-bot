@@ -83,7 +83,8 @@ TELEGRAM_BOT_TOKEN=your_telegram_bot_token_here
 # Spotify API Configuration
 SPOTIFY_CLIENT_ID=your_spotify_client_id
 SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
-SPOTIFY_REDIRECT_URI=http://localhost:8888/callback
+SPOTIFY_REDIRECT_URI=http://127.0.0.1:8888/callback
+SPOTIFY_REFRESH_TOKEN=
 
 # MySQL Configuration (used by the bot, the gateway and Alembic)
 # DB_HOST, DB_USER, DB_PASSWORD and DB_NAME are required; DB_PORT defaults to 3306.
@@ -121,7 +122,18 @@ LOGSTASH_PORT=5000
 1. Go to [Spotify Developer Dashboard](https://developer.spotify.com/dashboard)
 2. Log in and create a new app
 3. Copy the Client ID and Client Secret
-4. Add redirect URI in app settings
+4. Under Redirect URIs, add `http://127.0.0.1:8888/callback` (the same value as `SPOTIFY_REDIRECT_URI`).
+   It must be a loopback IP: Spotify no longer accepts `localhost`.
+
+#### Spotify Refresh Token (the bot's own account):
+The bot creates every playlist on one Spotify account of its own, so it needs that account's
+refresh token. While the app is in Development Mode the app owner needs Spotify Premium; log in
+with the account that should own the playlists.
+1. Fill in the rest of `.env` first (the script loads `config.py`, which also needs the `DB_*` settings).
+2. Run `python scripts/spotify_auth.py` on a machine with a browser and approve the consent page.
+3. Copy the printed `SPOTIFY_REFRESH_TOKEN=...` line into `.env`.
+
+Run the script again if Spotify revokes the token or the bot logs that the refresh token is invalid.
 
 ## 🎮 Usage
 
