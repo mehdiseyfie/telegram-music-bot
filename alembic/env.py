@@ -1,53 +1,86 @@
-from sqlalchemy import create_engine
-from sqlalchemy.ext.declarative import DeclarativeMeta
-from sqlalchemy.orm import sessionmaker
-from alembic import context
+"""Async alembic environment.
+
+Imports every module listed in `MODEL_MODULES` so that `--autogenerate` sees
+the full metadata, then runs migrations over the app's own `DATABASE_URL`.
+"""
+
+import asyncio
+import datetime as dt
+import importlib
 from logging.config import fileConfig
 
-# This is the Alembic Config object, which provides
-# access to the values within the .ini file in use.
+from sqlalchemy import pool
+from sqlalchemy.engine import Connection
+from sqlalchemy.ext.asyncio import async_engine_from_config
+
+from alembic import context
+from app.core.config import MODEL_MODULES, settings
+from app.core.database.base import SQLBase
+
+for module_path in MODEL_MODULES:
+    try:
+        importlib.import_module(module_path)
+    except ImportError as exc:  # pragma: no cover - surfaces a typo in MODEL_MODULES
+        raise ImportError(f"MODEL_MODULES lists '{module_path}', which cannot be imported") from exc
+
 config = context.config
 
-# Interpret the config file for Python logging.
-# This line sets up loggers basically.
-fileConfig(config.config_file_name)
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
 
-# add your model's MetaData object here
-# for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
-from database_service.database.models import Base  # Import your SQLAlchemy models
-target_metadata = Base.metadata  # Set the target metadata to your model's metadata
+# `%` is alembic's interpolation character; a URL-encoded password contains it.
+config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("%", "%%"))
 
-# Same database URL the bot and gateway use (built from DB_* env vars in config.py)
-from config import DATABASE_URL
+target_metadata = SQLBase.metadata
 
-def run_migrations_offline():
-    """Run migrations in 'offline' mode."""
+
+def process_revision_directives(context, revision, directives) -> None:
+    """Name revisions by timestamp instead of a random hex id."""
+    rev_id = dt.datetime.now(tz=dt.UTC).strftime("%Y%m%d%H%M%S")
+    for directive in directives:
+        directive.rev_id = rev_id
+
+
+def run_migrations_offline() -> None:
     context.configure(
-        url=DATABASE_URL,
+        url=settings.DATABASE_URL,
         target_metadata=target_metadata,
+        process_revision_directives=process_revision_directives,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        compare_type=True,
     )
 
     with context.begin_transaction():
         context.run_migrations()
 
-def run_migrations_online():
-    """Run migrations in 'online' mode."""
-    connectable = create_engine(DATABASE_URL)
 
-    with connectable.connect() as connection:
-        context.configure(
-            connection=connection,
-            target_metadata=target_metadata
-        )
+def do_run_migrations(connection: Connection) -> None:
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        process_revision_directives=process_revision_directives,
+        compare_type=True,
+    )
 
-        with context.begin_transaction():
-            context.run_migrations()
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+async def run_async_migrations() -> None:
+    connectable = async_engine_from_config(
+        config.get_section(config.config_ini_section, {}),
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+
+    async with connectable.connect() as connection:
+        await connection.run_sync(do_run_migrations)
+
+    await connectable.dispose()
+
 
 if context.is_offline_mode():
     run_migrations_offline()
 else:
-    run_migrations_online()
+    asyncio.run(run_async_migrations())

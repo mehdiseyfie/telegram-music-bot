@@ -1,0 +1,110 @@
+[tool.poetry]
+name = "telegram-music-bot"
+version = "0.1.0"
+description = "Telegram bot that builds Spotify playlists by genre, mood, artist or track"
+authors = ["Mehdi"]
+license = "MIT"
+readme = "README.md"
+packages = [{ include = "app" }, { include = "cli" }]
+
+[tool.poetry.dependencies]
+python = ">=3.12,<3.16"  # aiogram 3.34 supports up to 3.15
+aiogram = "^3.34.0"
+pydantic = "^2.11.0"
+pydantic-settings = "^2.10.0"
+sqlalchemy = { extras = ["asyncio"], version = "^2.0.40" }
+asyncpg = "^0.30.0"
+alembic = "^1.16.0"
+typer = "^0.29.0"
+python-dotenv = "^1.1.0"  # pydantic-settings needs it for `env_file`
+redis = "^6.2.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.4.0"
+pytest-asyncio = "^1.1.0"
+pytest-cov = "^7.0.0"
+pytest-xdist = "^3.8.0"
+pytest-timeout = "^2.4.0"
+ruff = "^0.13.0"
+mypy = "^1.18.0"
+
+[build-system]
+requires = ["poetry-core>=1.9.0"]
+build-backend = "poetry.core.masonry.api"
+
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# The legacy python-telegram-bot / MySQL code stays as it is until Phase 7 of
+# MIGRATION_PLAN.md deletes it; only the new layout is linted.
+extend-exclude = [
+    "alembic/versions",
+    "alembic_legacy",
+    "api_gateway",
+    "bot_service",
+    "database_service",
+    "spotify_service",
+    "loadtests",
+    "tests_legacy",
+    "scripts/spotify_auth.py",
+    "config.py",
+    "db_test.py",
+    "logging_config.py",
+    "run.py",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle
+    "F",    # pyflakes
+    "I",    # isort
+    "UP",   # pyupgrade
+    "B",    # bugbear
+    "SIM",  # simplify
+    "C4",   # comprehensions
+    "T20",  # no print in application code
+    "RUF",
+]
+ignore = [
+    "E501",   # line length is handled by the formatter
+]
+
+[tool.ruff.lint.per-file-ignores]
+"cli/*" = ["T20"]
+"scripts/*" = ["T20"]
+
+[tool.ruff.format]
+preview = true
+
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+disallow_untyped_defs = false
+check_untyped_defs = true
+exclude = ["alembic/versions/"]
+
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+filterwarnings = ["error::DeprecationWarning:app.*"]
+
+
+[tool.coverage.run]
+source = ["app", "cli"]
+omit = ["*/alembic/*", "*/tests/*"]
+
+[tool.coverage.report]
+skip_empty = true
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

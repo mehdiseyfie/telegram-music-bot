@@ -50,3 +50,17 @@ logs/
 .cache
 .cache-*
 .pytest_cache/
+
+# Legacy virtualenv (python-telegram-bot / MySQL code, until Phase 7)
+.venv-legacy/
+
+# Tooling caches
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# The test suite's own settings file is not a secret (`*.env` above ignores it)
+!tests/.test.env

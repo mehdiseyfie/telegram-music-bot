@@ -166,7 +166,32 @@ Each phase is one PR, and ends with `make checks` and `make test` green.
 - D0–D5 decided; `main` up to date; branch `rewrite/aiogram-postgres`.
 - **Done when** the branch exists and the decisions are recorded at the top of this file.
 
-### Phase 1: Scaffold from the template (no features)
+### Phase 1: Scaffold from the template (no features), done 2026-11-28
+
+**What landed, and how the legacy code coexists until Phase 7:**
+- The legacy pieces moved aside so the new layout could take their names:
+  - `tests/` → `tests_legacy/` (its own `pytest.ini`)
+  - `alembic/` + `alembic.ini` → `alembic_legacy/` + `alembic_legacy.ini`
+  - the pip venv `.venv` → `.venv-legacy` (gitignored)
+  - The legacy suite still passes: `make test-legacy`, 109 passed, 1 xfailed.
+- Ruff excludes the legacy files. mypy checks only `app` and `cli`.
+- `.env` is shared with the legacy bot, whose `DB_*` names point at MySQL. Until Phase 7 the new bot
+  needs `DATABASE_URL` set explicitly; `.env.example` has the block.
+- Deviations from the steps below:
+  - No `app/core/utils.py`: `Database` and the cache are created once at startup and stored on the
+    dispatcher, so the template's `get_db` / `get_cache` caches (and `async_lru_cache`) aren't needed.
+  - The DB user setting is `DB_USER` (the bot's existing name), not the template's `DB_USERNAME`.
+  - `python` is `>=3.12,<3.16` (aiogram 3.34's own range) and typer is 0.29 (0.16 emits click 8.5
+    deprecation warnings).
+- Checks: `make checks` is green and `make test` passes 21 tests, including `/start` through `feed_update`.
+  Smoke-tested against the dev Postgres: `cli migrate`, `cli check-db`, and `cli run-bot` refusing
+  to start without a token.
+- **Host issue, not the project:** snap Docker's AppArmor profile once denied `docker stop`/`rm`
+  on this machine, leaving containers from `make up` / `make test` behind. `sudo snap restart docker`
+  fixed it; `make test` now cleans up after itself. If it comes back, restart Docker the same way
+  (and `sudo aa-remove-unknown` if that isn't enough).
+
+**Original steps:**
 - Copy from fast-project: `pyproject.toml` (poetry, ruff, mypy, pytest settings), `Makefile`,
   `app/core/{config,database,cache,logger,utils}.py`, `cli/`, `alembic/` (async env, timestamp ids),
   `scripts/{check_migrations,run_test}.*`, `.github/workflows/ci.yml` (add a redis service),

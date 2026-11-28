@@ -1,1 +1,8 @@
-Generic single-database configuration.
+Async alembic environment.
+
+Models are discovered through `MODEL_MODULES` in `app/core/config.py`. A model
+whose module is not listed there is invisible to autogenerate and will never get
+a migration -- add the module to that list when you add a new domain.
+
+Revision ids are timestamps (`20260318142530`), so `ls versions/` is in
+chronological order and two branches rarely collide on the same id.

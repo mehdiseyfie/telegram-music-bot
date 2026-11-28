@@ -1,116 +1,83 @@
+"""Shared fixtures.
+
+The important one is `database`. Tests run under `pytest-xdist`, and each
+worker gets its own postgres *schema* rather than its own database: creating a
+schema is cheap, dropping it is one statement, and the workers cannot see each
+other's rows.
+
+`dispatcher` is the real dispatcher from `app.bot`, wired to that database, an
+in-process cache, and a bot whose session records Bot API calls instead of
+making them. Feed it updates with `await dispatcher.feed_update(bot, update)`.
+"""
+
+from __future__ import annotations
+
+import importlib
 import os
-import socket
-from unittest.mock import AsyncMock, MagicMock
+from collections.abc import AsyncIterator
+from pathlib import Path
 
 import pytest
+import pytest_asyncio
+from aiogram import Bot, Dispatcher
+from sqlalchemy import text
 
-# Dummy settings so config, the DB package and the Spotify clients import without
-# a .env file. Nothing below connects anywhere; _no_network enforces that.
-os.environ.update({
-    'TELEGRAM_BOT_TOKEN': '123456:TEST-TOKEN',
-    'SPOTIFY_CLIENT_ID': 'test-client-id',
-    'SPOTIFY_CLIENT_SECRET': 'test-client-secret',
-    'SPOTIFY_REDIRECT_URI': 'http://127.0.0.1:8888/callback',
-    'SPOTIFY_REFRESH_TOKEN': 'test-refresh-token',
-    'DB_HOST': 'db.invalid',
-    'DB_PORT': '3306',
-    'DB_NAME': 'test_db',
-    'DB_USER': 'test_user',
-    'DB_PASSWORD': 'test_password',
-    'REDIS_HOST': 'redis.invalid',
-    'LOGSTASH_ENABLED': 'false',
-})
+# Point the settings at the test env file *before* anything imports the app,
+# which is when settings are read. Real environment variables still take
+# precedence, so CI can override any of it.
+os.environ.setdefault("ENV_FILE", str(Path(__file__).parent / ".test.env"))
 
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+# Everything below is imported after ENV_FILE is set, on purpose.
+from app.bot import create_bot, create_dispatcher
+from app.core.config import MODEL_MODULES, settings
+from app.core.database import Database, SQLBase
+from tests.fakes import MockCacheBackend, RecordingSession
 
-import database_service.database as database
-from database_service.database import models
-
-_real_connect = socket.socket.connect
-_real_connect_ex = socket.socket.connect_ex
+for _module_path in MODEL_MODULES:
+    importlib.import_module(_module_path)
 
 
-@pytest.fixture(autouse=True)
-def _no_network(monkeypatch):
-    """Fail fast if a test tries to reach Telegram, Spotify, Redis or MySQL."""
-    def guard(real):
-        def connect(self, address, *args, **kwargs):
-            if self.family in (socket.AF_INET, socket.AF_INET6):
-                raise RuntimeError(f"Tests must not open network connections (tried {address!r})")
-            return real(self, address, *args, **kwargs)
-        return connect
-
-    monkeypatch.setattr(socket.socket, 'connect', guard(_real_connect))
-    monkeypatch.setattr(socket.socket, 'connect_ex', guard(_real_connect_ex))
+@pytest.fixture(scope="session")
+def worker_schema(worker_id: str) -> str:
+    """An isolated postgres schema per xdist worker (`gw0`, `gw1`, ... / `master`)."""
+    return f"pytest_{worker_id}"
 
 
-@pytest.fixture
-def db_engine():
-    engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
-    models.Base.metadata.create_all(engine)
-    yield engine
-    engine.dispose()
+@pytest_asyncio.fixture
+async def database(worker_schema: str) -> AsyncIterator[Database]:
+    db = Database(
+        settings.TEST_DATABASE_URL,
+        # Every connection this engine hands out resolves unqualified table
+        # names inside the worker's own schema, so the code under test needs to
+        # know nothing about the isolation.
+        connect_args={"server_settings": {"search_path": worker_schema}},
+    )
+    try:
+        async with db.engine.begin() as conn:
+            await conn.execute(text(f'DROP SCHEMA IF EXISTS "{worker_schema}" CASCADE'))
+            await conn.execute(text(f'CREATE SCHEMA "{worker_schema}"'))
+            await conn.run_sync(SQLBase.metadata.create_all)
+        yield db
+    finally:
+        await db.dispose()
 
 
 @pytest.fixture
-def db(db_engine):
-    session = sessionmaker(bind=db_engine, autocommit=False, autoflush=False)()
-    yield session
-    session.close()
+def cache() -> MockCacheBackend:
+    return MockCacheBackend()
 
 
 @pytest.fixture
-def session_local(monkeypatch, db_engine):
-    """Point the handlers' database.SessionLocal at the in-memory test database."""
-    factory = sessionmaker(bind=db_engine, autocommit=False, autoflush=False)
-    monkeypatch.setattr(database, 'SessionLocal', factory)
-    return factory
+def telegram() -> RecordingSession:
+    """The bot's session: `telegram.sent(SendMessage)` is what the bot said."""
+    return RecordingSession()
 
 
 @pytest.fixture
-def make_context():
-    def factory(user_data=None, member_status='member'):
-        context = MagicMock()
-        context.user_data = {} if user_data is None else user_data
-        context.bot.get_chat_member = AsyncMock(return_value=MagicMock(status=member_status))
-        context.bot.send_message = AsyncMock()
-        return context
-    return factory
+def bot(telegram: RecordingSession) -> Bot:
+    return create_bot(session=telegram)
 
 
 @pytest.fixture
-def make_update():
-    """Build a mock Update carrying a text message, a callback query or an inline query."""
-    def factory(*, text=None, callback_data=None, inline_query=None, user_id=1, username='alice', language_code=None):
-        update = MagicMock()
-        update.effective_user.id = user_id
-        update.effective_user.username = username
-        update.effective_user.language_code = language_code
-        update.message = None
-        update.callback_query = None
-        update.inline_query = None
-        if callback_data is not None:
-            update.callback_query = MagicMock(data=callback_data)
-            update.callback_query.from_user = update.effective_user
-            update.callback_query.answer = AsyncMock()
-            update.callback_query.edit_message_text = AsyncMock()
-        elif inline_query is not None:
-            update.inline_query = MagicMock(query=inline_query)
-            update.inline_query.answer = AsyncMock()
-        else:
-            update.message = MagicMock(text=text or '')
-            update.message.reply_text = AsyncMock()
-        return update
-    return factory
-
-
-def keyboard_callback_data(reply_markup):
-    """Flatten an InlineKeyboardMarkup into its callback_data values (None for URL/inline buttons)."""
-    return [button.callback_data for row in reply_markup.inline_keyboard for button in row]
-
-
-@pytest.fixture
-def callback_data_of():
-    return keyboard_callback_data
+def dispatcher(database: Database, cache: MockCacheBackend) -> Dispatcher:
+    return create_dispatcher(database=database, cache=cache)
