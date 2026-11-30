@@ -12,7 +12,7 @@ from app.core.database import Database
 from app.core.jobs import JobRunner
 from app.exceptions import AppError
 from cli.__main__ import app as cli_app
-from tests.fakes import FakeSpotify, MockCacheBackend, RecordingSession
+from tests.fakes import FakeRateLimiter, FakeSpotify, MockCacheBackend, RecordingSession
 
 
 def test_cli_lists_every_command() -> None:
@@ -51,12 +51,20 @@ def test_dispatcher_carries_its_dependencies() -> None:
     spotify = FakeSpotify()
     jobs = JobRunner(concurrency=1)
 
-    dispatcher = create_dispatcher(database=database, cache=cache, spotify=spotify, jobs=jobs)
+    dispatcher = create_dispatcher(
+        database=database,
+        cache=cache,
+        spotify=spotify,
+        jobs=jobs,
+        rate_limiter=FakeRateLimiter(),
+        channel="@channel",
+    )
 
     assert dispatcher["database"] is database
     assert dispatcher["cache"] is cache
     assert dispatcher["spotify"] is spotify
     assert dispatcher["jobs"] is jobs
+    assert dispatcher["channel"] == "@channel"
 
 
 def test_app_error_carries_a_key_and_params() -> None:

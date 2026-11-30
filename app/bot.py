@@ -24,18 +24,22 @@ from aiogram.client.session.base import BaseSession
 from aiogram.enums import ParseMode
 
 from app.catalog import handlers as catalog_handlers
-from app.core.cache import CacheBackend, create_cache
+from app.core.cache import CacheBackend, RedisBackend, create_redis
 from app.core.config import settings
 from app.core.database import Database, create_database
 from app.core.jobs import JobRunner
 from app.core.logger import initialize_logging
+from app.core.ratelimit import RateLimiter, RedisRateLimiter
 from app.errors import on_error
 from app.integrations.spotify import SpotifyClient, create_spotify_client
 from app.menu import fallback as menu_fallback
 from app.menu import handlers as menu_handlers
 from app.middlewares import ContextMiddleware, UserMiddleware
+from app.middlewares.rate_limit import RateLimitMiddleware
+from app.middlewares.subscription import SubscriptionMiddleware
 from app.playlists import handlers as playlists_handlers
 from app.playlists.services import fail_stuck_playlists
+from app.subscription import handlers as subscription_handlers
 from app.users import handlers as users_handlers
 
 logger = logging.getLogger(__name__)
@@ -64,23 +68,44 @@ def create_bot(session: BaseSession | None = None) -> Bot:
 
 
 def create_dispatcher(
-    *, database: Database, cache: CacheBackend, spotify: SpotifyClient, jobs: JobRunner
+    *,
+    database: Database,
+    cache: CacheBackend,
+    spotify: SpotifyClient,
+    jobs: JobRunner,
+    rate_limiter: RateLimiter,
+    channel: str | None,
 ) -> Dispatcher:
+    """`channel`: only its members may use the bot; None lets everyone in."""
     dispatcher = Dispatcher()
     dispatcher["database"] = database
     dispatcher["cache"] = cache
     dispatcher["spotify"] = spotify
     dispatcher["jobs"] = jobs
+    dispatcher["channel"] = channel
 
     # Outer middlewares run in registration order, after aiogram's own
     # (ErrorsMiddleware first, so a failure in ours still reaches `on_error`).
     dispatcher.update.outer_middleware(ContextMiddleware())
+    # Before `user`: a flood never reaches the database.
+    dispatcher.update.outer_middleware(
+        RateLimitMiddleware(
+            limiter=rate_limiter,
+            limit=settings.RATE_LIMIT_CALLS,
+            inline_limit=settings.RATE_LIMIT_INLINE_CALLS,
+            window_seconds=settings.RATE_LIMIT_WINDOW_SECONDS,
+        )
+    )
     dispatcher.update.outer_middleware(UserMiddleware())
+    # After `user`: the join prompt is shown in the user's language.
+    if channel:
+        dispatcher.update.outer_middleware(SubscriptionMiddleware(channel=channel))
     dispatcher.errors.register(on_error)
 
     # Routers are tried in this order; the fallback must stay last. Each is
     # built fresh: aiogram attaches a router to exactly one parent.
     dispatcher.include_routers(
+        subscription_handlers.create_router(),
         users_handlers.create_router(),
         playlists_handlers.create_router(),
         catalog_handlers.create_router(),  # before menu: `/start <payload>` is a deep link
@@ -117,8 +142,10 @@ async def run_polling() -> None:
         stack.push_async_callback(database.dispose)
 
         await wait_for_database(database)
-        cache = await create_cache()
-        stack.push_async_callback(cache.close)
+        redis = await create_redis()
+        stack.push_async_callback(redis.aclose)
+        cache = RedisBackend(redis)
+        rate_limiter = RedisRateLimiter(redis)
 
         # Jobs live in this process, so nothing from a previous run is still
         # building: release every playlist it left in flight.
@@ -128,7 +155,14 @@ async def run_polling() -> None:
         jobs = JobRunner(concurrency=settings.PLAYLIST_BUILD_CONCURRENCY)
         stack.push_async_callback(jobs.shutdown, timeout=JOB_SHUTDOWN_TIMEOUT_SECONDS)
 
-        dispatcher = create_dispatcher(database=database, cache=cache, spotify=spotify, jobs=jobs)
+        dispatcher = create_dispatcher(
+            database=database,
+            cache=cache,
+            spotify=spotify,
+            jobs=jobs,
+            rate_limiter=rate_limiter,
+            channel=settings.CHANNEL_USERNAME or None,
+        )
         logger.info("starting long polling")
         # Updates run as concurrent tasks (aiogram's default); the limit
         # keeps them from queueing up behind an exhausted database pool.

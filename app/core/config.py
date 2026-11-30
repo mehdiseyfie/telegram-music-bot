@@ -84,6 +84,8 @@ class TelegramConfiguration(BaseSettings):
     TELEGRAM_PROXY_URL: str = ""
 
     BOT_USERNAME: str = "AR_MUSICLAND_BOT"
+    # Only members of this channel may use the bot. Empty turns the check off.
+    # The bot must be an administrator of the channel.
     CHANNEL_USERNAME: str = "@AR_MUSICLAND"
     CHANNEL_INVITE_LINK: str = "https://t.me/AR_MUSICLAND"
 
@@ -104,6 +106,8 @@ class SpotifyConfiguration(BaseSettings):
 
 class LimitsConfiguration(BaseSettings):
     RATE_LIMIT_CALLS: int = 30
+    # Inline queries arrive as the user types, so one search can be several updates.
+    RATE_LIMIT_INLINE_CALLS: int = 60
     RATE_LIMIT_WINDOW_SECONDS: int = 60
     PLAYLIST_BUILD_CONCURRENCY: int = 4
 
@@ -125,6 +129,7 @@ class Settings(
     LOG_FORMAT: LogFormat = LogFormat.CONSOLE
 
     TEST_DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:64217/music_bot_test"
+    TEST_REDIS_URL: str = "redis://localhost:64218/0"
 
     # ENV_FILE lets a caller point at a different file entirely -- the test
     # suite sets it so a developer's real `.env` cannot leak into a test run.

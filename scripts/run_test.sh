@@ -8,7 +8,9 @@
 set -uo pipefail
 
 CONTAINER="telegram-music-bot-test-db"
+REDIS_CONTAINER="telegram-music-bot-test-redis"
 PORT="${TEST_DB_PORT:-64217}"
+REDIS_PORT="${TEST_REDIS_PORT:-64218}"
 DB_NAME="music_bot_test"
 DB_USER="postgres"
 IMAGE="postgres:16-alpine"
@@ -27,7 +29,7 @@ TUNING=(
   --autovacuum=off
 )
 
-cleanup() { docker rm --force "$CONTAINER" >/dev/null 2>&1 || true; }
+cleanup() { docker rm --force "$CONTAINER" "$REDIS_CONTAINER" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 cleanup
@@ -39,6 +41,12 @@ docker run --detach --rm \
   --env POSTGRES_DB="$DB_NAME" \
   --mount type=tmpfs,destination=/var/lib/postgresql/data \
   "$IMAGE" postgres "${TUNING[@]}" >/dev/null || exit 1
+
+# Redis for the rate limiter's own tests; nothing persists, nothing to tune.
+docker run --detach --rm \
+  --name "$REDIS_CONTAINER" \
+  --publish "127.0.0.1:$REDIS_PORT":6379 \
+  redis:7-alpine redis-server --save "" --appendonly no >/dev/null || exit 1
 
 printf 'waiting for postgres'
 for _ in $(seq 1 30); do

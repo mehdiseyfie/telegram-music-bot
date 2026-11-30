@@ -2,7 +2,8 @@
 
 Nothing in the app talks to a cache client directly: everything depends on the
 `CacheBackend` protocol and gets the one instance created at startup through
-the dispatcher (`dp["cache"]`). That is what lets the backend be a
+the dispatcher (`dp["cache"]`), wrapped around the one redis client from
+`create_redis()`. That is what lets the backend be a
 configuration choice, and what lets the test suite put an in-process fake in
 the same slot.
 """
@@ -77,8 +78,9 @@ class RedisBackend:
         await self.redis.aclose()
 
 
-async def create_cache() -> CacheBackend:
-    """The process-wide cache. Call once, at startup; fails fast if redis is unreachable."""
+async def create_redis() -> Redis:
+    """The process-wide redis client, shared by the cache and the rate limiter.
+    Call once, at startup; fails fast if redis is unreachable."""
     client = Redis(
         host=settings.CACHE_HOST,
         port=settings.CACHE_PORT,
@@ -89,4 +91,4 @@ async def create_cache() -> CacheBackend:
         decode_responses=True,
     )
     await client.ping()
-    return RedisBackend(client)
+    return client

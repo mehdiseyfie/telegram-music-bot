@@ -437,7 +437,44 @@ Each phase is one PR, and ends with `make checks` and `make test` green.
 - Every callback is parsed by `CallbackData` with enum/`Literal` fields, so unknown values are
   rejected before any handler runs (#27).
 
-### Phase 6: Rate limit + subscription middlewares
+### Phase 6: Rate limit + subscription middlewares, done 2026-12-01
+
+**What landed:**
+- `core/ratelimit.py`: the `RateLimiter` protocol and `RedisRateLimiter`, a sliding window kept in
+  one Lua script so the check is atomic. It allows exactly `limit`, never records blocked requests,
+  and gives every request its own member. `first_warning` is a `SET NX EX`.
+- `middlewares/rate_limit.py`, between `context` and `user`:
+  - An update over the limit is dropped; the handler never runs.
+  - Messages get one warning per cooldown in the user's Telegram language.
+  - Every blocked button press is still answered, so it stops spinning.
+  - Inline queries have their own budget (`RATE_LIMIT_INLINE_CALLS`, 60 per window).
+  - If the limiter fails, updates go through.
+- `subscription/` (`membership.is_member`, `CheckMembershipCB` = `sub`, join prompt view, the
+  "I've joined" handler) and `middlewares/subscription.py`, after `user`:
+  - Answers are cached: 10 min for members, 30 s for non-members.
+  - On a Telegram error, the last answer seen in the past day stands; with none, the user is let
+    through (D2).
+  - Restricted users who are still in the channel count as members.
+  - A non-member gets the prompt as a message, as an in-place edit with exactly one callback
+    answer, or (inline) as an empty answer with a "join" button that opens `/start join`.
+  - The gate is registered only when `CHANNEL_USERNAME` is set; `create_dispatcher(channel=...)`.
+- One redis client (`create_redis`) is shared by the cache and the rate limiter, and closed once.
+- Checks: `make checks` is green and the full suite passes 277 tests.
+  - `RedisRateLimiter` is tested against real redis (`TEST_REDIS_URL`; `make test` starts it on
+    64218, and CI has it as a service).
+  - The middlewares are tested through the real dispatcher with `FakeRateLimiter` (same rules,
+    controllable clock).
+
+**Deviations from the steps below:**
+- **Fail-open logging.** The bot must be an administrator of the channel for `getChatMember` to
+  work. Until it is, every check errors and everyone is let through. That is visible as a
+  "membership check failed" warning per check, not as an outage.
+- **Rate-limit warnings** use the user's Telegram `language_code`, because the limiter runs before
+  the `user` middleware, by design.
+- **Tests.** The test env turns the gate off (`CHANNEL_USERNAME=""`); the gate's own tests build a
+  gated dispatcher with `make_dispatcher(channel=...)`.
+
+**Original steps:**
 - `rate_limit`, async Redis, one pipeline per update:
   - Commands: `ZREMRANGEBYSCORE`, `ZADD` (member `"{ts}:{uuid}"`), `ZCARD`, `EXPIRE`.
   - Over the limit, the update is **dropped**: the handler isn't called.

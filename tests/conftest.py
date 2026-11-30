@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import importlib
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
 import pytest
@@ -32,7 +32,7 @@ from app.bot import create_bot, create_dispatcher
 from app.core.config import MODEL_MODULES, settings
 from app.core.database import Database, SQLBase
 from app.core.jobs import JobRunner
-from tests.fakes import FakeSpotify, MockCacheBackend, RecordingSession
+from tests.fakes import FakeRateLimiter, FakeSpotify, MockCacheBackend, RecordingSession
 
 for _module_path in MODEL_MODULES:
     importlib.import_module(_module_path)
@@ -69,6 +69,11 @@ def cache() -> MockCacheBackend:
 
 
 @pytest.fixture
+def rate_limiter() -> FakeRateLimiter:
+    return FakeRateLimiter()
+
+
+@pytest.fixture
 def spotify() -> FakeSpotify:
     return FakeSpotify()
 
@@ -93,7 +98,30 @@ def bot(telegram: RecordingSession) -> Bot:
 
 
 @pytest.fixture
-def dispatcher(
-    database: Database, cache: MockCacheBackend, spotify: FakeSpotify, jobs: JobRunner
-) -> Dispatcher:
-    return create_dispatcher(database=database, cache=cache, spotify=spotify, jobs=jobs)
+def make_dispatcher(
+    database: Database,
+    cache: MockCacheBackend,
+    spotify: FakeSpotify,
+    jobs: JobRunner,
+    rate_limiter: FakeRateLimiter,
+) -> Callable[..., Dispatcher]:
+    """Build the dispatcher with this test's fakes; `channel=` turns the membership
+    gate on. Settings read at build time (rate limits) can be monkeypatched first."""
+
+    def build(*, channel: str | None = None) -> Dispatcher:
+        return create_dispatcher(
+            database=database,
+            cache=cache,
+            spotify=spotify,
+            jobs=jobs,
+            rate_limiter=rate_limiter,
+            channel=channel,
+        )
+
+    return build
+
+
+@pytest.fixture
+def dispatcher(make_dispatcher: Callable[..., Dispatcher]) -> Dispatcher:
+    """The bot as it runs, minus the membership gate."""
+    return make_dispatcher()

@@ -50,7 +50,15 @@ MESSAGES: dict[str, str] = {
     "playlists.rate_limited": "Spotify is busy right now. Please try again in a minute.",
     "playlists.spotify_unavailable": "Spotify is not answering right now. Please try again in a few minutes.",
     "playlists.failed": "Something went wrong while building your playlist. Please try again.",
+    # Channel membership
+    "subscription.required": "📢 <b>Join our channel</b>\n\nTo use this bot, please join our channel first, then tap “I've joined”.",
+    "subscription.join_button": "📢 Join the channel",
+    "subscription.check_button": "✅ I've joined",
+    "subscription.thanks": "Thanks for joining! 🎉",
+    "subscription.not_yet": "You haven't joined the channel yet. Join it, then tap “I've joined” again.",
+    "subscription.inline_button": "Join our channel to use this bot",
     # Errors
+    "errors.rate_limited": "You're going a bit fast! Please wait {seconds} seconds and try again.",
     "errors.generic": "Something went wrong on our side. Please try again in a moment.",
     "errors.user_not_found": "We could not find your account. Send /start and try again.",
     "errors.unknown_choice": "That choice is not available any more. Please pick again from the menu.",

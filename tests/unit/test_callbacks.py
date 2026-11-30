@@ -18,6 +18,7 @@ from app.catalog.sources import SourceType
 from app.i18n import Language
 from app.menu.callbacks import MenuAction, MenuCB
 from app.playlists.callbacks import BuildCB, ChooseSizeCB
+from app.subscription.callbacks import CheckMembershipCB
 from app.users.callbacks import LanguageCB
 
 TELEGRAM_CALLBACK_DATA_LIMIT = 64  # bytes
@@ -30,6 +31,7 @@ LARGEST: dict[type[CallbackData], list[CallbackData]] = {
     MenuCB: [MenuCB(action=action) for action in MenuAction],
     LanguageCB: [LanguageCB(language=language) for language in Language],
     GenrePageCB: [GenrePageCB(page=99)],
+    CheckMembershipCB: [CheckMembershipCB()],
     ChooseSizeCB: [
         ChooseSizeCB(source=SourceType.ARTIST, value=SPOTIFY_ID),
         ChooseSizeCB(source=SourceType.GENRE, value=LONGEST_GENRE),

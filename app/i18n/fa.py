@@ -50,7 +50,15 @@ MESSAGES: dict[str, str] = {
     "playlists.rate_limited": "اسپاتیفای در حال حاضر شلوغ است. لطفاً یک دقیقه دیگر دوباره امتحان کنید.",
     "playlists.spotify_unavailable": "اسپاتیفای در حال حاضر پاسخ نمی‌دهد. لطفاً چند دقیقه دیگر دوباره امتحان کنید.",
     "playlists.failed": "در ساخت پلی‌لیست شما مشکلی پیش آمد. لطفاً دوباره امتحان کنید.",
+    # Channel membership
+    "subscription.required": "📢 <b>عضویت در کانال</b>\n\nبرای استفاده از این ربات، ابتدا در کانال ما عضو شوید و سپس «عضو شدم» را بزنید.",
+    "subscription.join_button": "📢 عضویت در کانال",
+    "subscription.check_button": "✅ عضو شدم",
+    "subscription.thanks": "از عضویت شما متشکریم! 🎉",
+    "subscription.not_yet": "هنوز در کانال عضو نشده‌اید. عضو شوید و دوباره «عضو شدم» را بزنید.",
+    "subscription.inline_button": "برای استفاده از ربات در کانال ما عضو شوید",
     # Errors
+    "errors.rate_limited": "کمی سریع پیش می‌روید! لطفاً {seconds} ثانیه صبر کنید و دوباره امتحان کنید.",
     "errors.generic": "مشکلی در سمت ما پیش آمد. لطفاً چند لحظه دیگر دوباره امتحان کنید.",
     "errors.user_not_found": "حساب شما پیدا نشد. /start را بفرستید و دوباره امتحان کنید.",
     "errors.unknown_choice": "این گزینه دیگر در دسترس نیست. لطفاً دوباره از منو انتخاب کنید.",
