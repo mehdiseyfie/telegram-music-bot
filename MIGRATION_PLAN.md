@@ -264,7 +264,50 @@ Each phase is one PR, and ends with `make checks` and `make test` green.
     survives a cache miss, a new user's language follows `language_code`, unknown errors get the generic reply.
 - Resolves #3, #4, #5, #15, #17 and the literal-asterisks finding by construction.
 
-### Phase 3: Spotify integration + catalog
+### Phase 3: Spotify integration + catalog, done 2026-12-01
+
+**What landed:**
+- `integrations/spotify/`:
+  - The `SpotifyClient` protocol and `HttpxSpotifyClient` (httpx 0.29 with socks, no spotipy).
+  - `RefreshTokenAuth`: one locked refresh at a time; refreshes a minute before expiry; follows a
+    rotated refresh token.
+  - Tolerant schemas. `Page` keeps only the items that parse, so a `null` or malformed item costs
+    that item, not the page.
+- Failure policy:
+  - 401 → refresh once and retry.
+  - 429 → wait once if `Retry-After` ≤ 5 s, else `SpotifyRateLimited`.
+  - 5xx and network errors → two retries with backoff, for GETs only.
+  - 404, or a 400 on an id lookup → `SpotifyNotFound`.
+  - Ids are percent-encoded into the path.
+- `catalog/`: `Mood`, `SourceType`, `search_tracks` (ported), `find_tracks` → `TrackSelection`,
+  `UnknownChoiceError`, and the inline selectors (1 h cache keyed by a hash of the normalised query).
+- CLI:
+  - `cli spotify-auth`: paste-back flow, no local server; state check; only the token line on stdout.
+  - `cli check-genres`: the live genre report.
+- Wiring: `create_dispatcher(..., spotify=...)` and `dp["spotify"]`; `run_polling` builds the client
+  and closes it.
+- Checks: `make checks` is green and the full suite passes 148 tests.
+  - The unit tests run the client against a scripted `httpx.MockTransport` (token, 401, 429,
+    5xx, network, chunking, path encoding) and the catalog against `FakeSpotify`.
+
+**Checked live (read-only, the bot's own credentials):**
+- `check-genres`: Spotify reports at most 100 per search, and 91 of 126 genres hit that cap.
+  The 28 genres with fewer than 50 tracks were removed; the list is in `app/catalog/genres.py`.
+  - Some removed ones are popular genres the artist-genre filter barely matches (reggaeton,
+    salsa, bossa nova, drum and bass). Bringing them back needs a better query, not just the slug.
+  - Kept at 50–99: iranian (51), detroit-techno, honky-tonk, tango, power-pop, sertanejo, kids.
+- Development Mode returns artists with **no `genres` and no `followers`** (checked on
+  Radiohead), so a track-based playlist is in practice the seed plus that artist's tracks.
+  - Phase 5's inline artist results can't show a follower count.
+  - Artist search with `limit=1` can rank a related artist first; `limit=5` had the right one first.
+
+**Deviations:**
+- `scripts/spotify_auth.py` (legacy, spotipy) stays until Phase 7 with the rest of the legacy code;
+  `cli spotify-auth` replaces it for the new bot.
+- The bot now refuses to start without the three Spotify settings (`settings.require`), as it
+  already did without a token.
+
+**Original steps:**
 - `integrations/spotify/`:
   - One `httpx.AsyncClient` with timeouts and an optional proxy.
   - `auth.py` ports `RefreshTokenAuth`: refresh on expiry, under an `asyncio.Lock`.

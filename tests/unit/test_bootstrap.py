@@ -11,14 +11,22 @@ from app.core.config import ConfigurationError, settings
 from app.core.database import Database
 from app.exceptions import AppError
 from cli.__main__ import app as cli_app
-from tests.fakes import MockCacheBackend, RecordingSession
+from tests.fakes import FakeSpotify, MockCacheBackend, RecordingSession
 
 
 def test_cli_lists_every_command() -> None:
     result = CliRunner().invoke(cli_app, ["--help"])
 
     assert result.exit_code == 0
-    for command in ("run-bot", "migrate", "makemigrations", "reset-db", "check-db"):
+    for command in (
+        "run-bot",
+        "migrate",
+        "makemigrations",
+        "reset-db",
+        "check-db",
+        "spotify-auth",
+        "check-genres",
+    ):
         assert command in result.output
 
 
@@ -38,11 +46,13 @@ def test_bot_refuses_to_start_without_a_token(monkeypatch: pytest.MonkeyPatch) -
 def test_dispatcher_carries_its_dependencies() -> None:
     database = Database(settings.TEST_DATABASE_URL)  # creating an engine does not connect
     cache = MockCacheBackend()
+    spotify = FakeSpotify()
 
-    dispatcher = create_dispatcher(database=database, cache=cache)
+    dispatcher = create_dispatcher(database=database, cache=cache, spotify=spotify)
 
     assert dispatcher["database"] is database
     assert dispatcher["cache"] is cache
+    assert dispatcher["spotify"] is spotify
 
 
 def test_app_error_carries_a_key_and_params() -> None:

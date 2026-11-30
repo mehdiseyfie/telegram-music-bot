@@ -6,7 +6,7 @@ schema is cheap, dropping it is one statement, and the workers cannot see each
 other's rows.
 
 `dispatcher` is the real dispatcher from `app.bot`, wired to that database, an
-in-process cache, and a bot whose session records Bot API calls instead of
+in-process cache, `FakeSpotify`, and a bot whose session records Bot API calls instead of
 making them. Feed it updates with `await dispatcher.feed_update(bot, update)`.
 """
 
@@ -31,7 +31,7 @@ os.environ.setdefault("ENV_FILE", str(Path(__file__).parent / ".test.env"))
 from app.bot import create_bot, create_dispatcher
 from app.core.config import MODEL_MODULES, settings
 from app.core.database import Database, SQLBase
-from tests.fakes import MockCacheBackend, RecordingSession
+from tests.fakes import FakeSpotify, MockCacheBackend, RecordingSession
 
 for _module_path in MODEL_MODULES:
     importlib.import_module(_module_path)
@@ -68,6 +68,11 @@ def cache() -> MockCacheBackend:
 
 
 @pytest.fixture
+def spotify() -> FakeSpotify:
+    return FakeSpotify()
+
+
+@pytest.fixture
 def telegram() -> RecordingSession:
     """The bot's session: `telegram.sent(SendMessage)` is what the bot said."""
     return RecordingSession()
@@ -79,5 +84,5 @@ def bot(telegram: RecordingSession) -> Bot:
 
 
 @pytest.fixture
-def dispatcher(database: Database, cache: MockCacheBackend) -> Dispatcher:
-    return create_dispatcher(database=database, cache=cache)
+def dispatcher(database: Database, cache: MockCacheBackend, spotify: FakeSpotify) -> Dispatcher:
+    return create_dispatcher(database=database, cache=cache, spotify=spotify)

@@ -4,7 +4,7 @@ This is the only module that knows the full router and middleware map. Domain
 handler modules export a `create_router()` factory and never include each
 other's routers, so the shape of the bot is readable in one place.
 
-The process-wide dependencies -- `database`, `cache`, later `spotify` and
+The process-wide dependencies -- `database`, `cache`, `spotify`, later
 `jobs` -- are created once in `run_polling` and stored on the dispatcher.
 aiogram passes them to every handler and middleware that names them as a
 keyword argument, the way FastAPI passes `Depends(...)` values; tests put fakes
@@ -27,6 +27,7 @@ from app.core.config import settings
 from app.core.database import Database, create_database
 from app.core.logger import initialize_logging
 from app.errors import on_error
+from app.integrations.spotify import SpotifyClient, create_spotify_client
 from app.menu import fallback as menu_fallback
 from app.menu import handlers as menu_handlers
 from app.middlewares import ContextMiddleware, UserMiddleware
@@ -55,10 +56,13 @@ def create_bot(session: BaseSession | None = None) -> Bot:
     )
 
 
-def create_dispatcher(*, database: Database, cache: CacheBackend) -> Dispatcher:
+def create_dispatcher(
+    *, database: Database, cache: CacheBackend, spotify: SpotifyClient
+) -> Dispatcher:
     dispatcher = Dispatcher()
     dispatcher["database"] = database
     dispatcher["cache"] = cache
+    dispatcher["spotify"] = spotify
 
     # Outer middlewares run in registration order, after aiogram's own
     # (ErrorsMiddleware first, so a failure in ours still reaches `on_error`).
@@ -94,12 +98,13 @@ async def run_polling() -> None:
     initialize_logging()
 
     bot = create_bot()
+    spotify = create_spotify_client()
     database = create_database()
     try:
         await wait_for_database(database)
         cache = await create_cache()
         try:
-            dispatcher = create_dispatcher(database=database, cache=cache)
+            dispatcher = create_dispatcher(database=database, cache=cache, spotify=spotify)
             logger.info("starting long polling")
             # Updates run as concurrent tasks (aiogram's default); the limit
             # keeps them from queueing up behind an exhausted database pool.
@@ -112,4 +117,5 @@ async def run_polling() -> None:
             await cache.close()
     finally:
         await database.dispose()
+        await spotify.close()
         await bot.session.close()

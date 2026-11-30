@@ -19,4 +19,5 @@ MESSAGES: dict[str, str] = {
     # Errors
     "errors.generic": "Something went wrong on our side. Please try again in a moment.",
     "errors.user_not_found": "We could not find your account. Send /start and try again.",
+    "errors.unknown_choice": "That choice is not available any more. Please pick again from the menu.",
 }
