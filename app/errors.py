@@ -48,6 +48,9 @@ async def on_error(event: ErrorEvent, **data: Any) -> bool:
             await update.callback_query.answer(text, show_alert=True)
         elif update.message is not None:
             await update.message.answer(text)
+        elif update.inline_query is not None:
+            # No place for a message: an empty answer at least ends the spinner.
+            await update.inline_query.answer([], cache_time=5, is_personal=True)
     except Exception:
         # Telegram itself may be what failed; the original error is logged above.
         logger.warning("could not tell the user about the error", exc_info=True)

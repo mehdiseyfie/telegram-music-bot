@@ -23,6 +23,7 @@ from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.client.session.base import BaseSession
 from aiogram.enums import ParseMode
 
+from app.catalog import handlers as catalog_handlers
 from app.core.cache import CacheBackend, create_cache
 from app.core.config import settings
 from app.core.database import Database, create_database
@@ -82,6 +83,7 @@ def create_dispatcher(
     dispatcher.include_routers(
         users_handlers.create_router(),
         playlists_handlers.create_router(),
+        catalog_handlers.create_router(),  # before menu: `/start <payload>` is a deep link
         menu_handlers.create_router(),
         menu_fallback.create_router(),
     )

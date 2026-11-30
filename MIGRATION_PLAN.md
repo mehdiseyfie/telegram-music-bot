@@ -388,7 +388,43 @@ Each phase is one PR, and ends with `make checks` and `make test` green.
   a failure in the middle leaves `failed` and no track rows, the fewer-tracks-found message, and the job's idempotency.
 - Resolves #26 and the stall and duplicate-playlist findings; narrows #11.
 
-### Phase 5: Browsing and inline mode
+### Phase 5: Browsing and inline mode, done 2026-12-01
+
+**What landed:**
+- `catalog/handlers.py`:
+  - Songs and Artists open inline search in the current chat.
+  - Moods lists the six moods.
+  - Genres shows 15 per page, 3 per row, with Previous/Next (`GenrePageCB`, `gp:`) and a
+    "search genres" button.
+  - Every path ends at the size picker (`ChooseSizeCB`). The "coming soon" placeholder and
+    `menu.coming_soon` are gone.
+- Inline mode:
+  - Prefixes: no prefix or `song:` → songs, `artist:` → artists, `genre:` → genres. The legacy
+    `son:`, `trk:` and `art:` still work.
+  - Each search button's text comes from the same table as the parser (`inline.SWITCH_TEXT`),
+    with a test that they agree.
+  - Results answer with `is_personal=True`. Queries shorter than 2 characters don't reach Spotify,
+    and genre search never does.
+- `on_error` answers a failed inline query with an empty, briefly cached result, so the spinner ends.
+- Checks: `make checks` is green and the full suite passes 247 tests. One test taps the whole path,
+  menu → mood → size → ready playlist, through the real dispatcher, database and job runner.
+
+**Deviations from the steps below:**
+- **Inline results carry deep links, not callback buttons.** `t.me/<bot>?start=t_<id>` (also
+  `a_`, `g_`, `m_`), handled by `/start <payload>` → size picker.
+  - An inline result can be posted into any chat. Whoever taps a callback button there may never
+    have started the bot, which then can't write to them. A deep link always opens the private
+    chat, starting the bot if needed.
+  - That replaces the plan's "typed `CallbackData` button" on results. A stale or unknown payload
+    shows the main menu.
+- **Result ids** are `t:<id>`, `a:<id>`, `g:<slug>`, as planned.
+- **Artist results** say "Artist" rather than a follower count, because Development Mode returns
+  none (Phase 3 finding).
+- **Not checked live:** inline mode against real Telegram. It needs inline mode enabled for the bot
+  in @BotFather (`/setinline`) and the bot running with the real token, so it belongs to the
+  Phase 8 smoke test.
+
+**Original steps:**
 - Genre pages, mood menu and the "search song/artist" prompts, as `catalog/` handlers and views.
   Every label goes through i18n (no more hard-coded English).
 - Inline mode:

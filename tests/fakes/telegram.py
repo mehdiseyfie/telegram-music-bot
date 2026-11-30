@@ -21,6 +21,7 @@ from aiogram.types import (
     CallbackQuery,
     Chat,
     InaccessibleMessage,
+    InlineQuery,
     Message,
     MessageEntity,
     Update,
@@ -158,5 +159,15 @@ def callback_update(
             chat_instance="test-chat",
             message=message,
             data=data,
+        ),
+    )
+
+
+def inline_update(query: str, *, user: User | None = None, update_id: int = 1) -> Update:
+    """Someone typing `@bot <query>` in any chat."""
+    return Update(
+        update_id=update_id,
+        inline_query=InlineQuery(
+            id=f"iq-{update_id}", from_user=user or make_user(), query=query, offset=""
         ),
     )

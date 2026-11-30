@@ -86,21 +86,6 @@ async def test_a_failed_edit_falls_back_to_a_new_message(
     assert reply.text == t("menu.title", Language.EN)
 
 
-@pytest.mark.parametrize(
-    "action", [MenuAction.SONGS, MenuAction.ARTISTS, MenuAction.MOODS, MenuAction.GENRES]
-)
-async def test_sections_not_rebuilt_yet_say_so(
-    dispatcher: Dispatcher, bot: Bot, telegram: RecordingSession, action: MenuAction
-) -> None:
-    user = make_user(language_code="fa")
-    await dispatcher.feed_update(bot, callback_update(MenuCB(action=action).pack(), user=user))
-
-    [answer] = telegram.sent(AnswerCallbackQuery)
-    assert answer.text == t("menu.coming_soon", Language.FA)
-    assert answer.show_alert is True
-    assert telegram.sent(EditMessageText) == []
-
-
 @pytest.mark.parametrize("legacy_data", ["song", "genre_rock", "100_genre_hip-hop", "lang_fa"])
 async def test_buttons_left_by_the_legacy_bot_lead_back_to_the_menu(
     dispatcher: Dispatcher, bot: Bot, telegram: RecordingSession, legacy_data: str

@@ -11,6 +11,7 @@ import pytest
 from aiogram.filters.callback_data import CallbackData
 
 import app.bot  # noqa: F401  imports every handlers module, and with them every CallbackData
+from app.catalog.callbacks import GenrePageCB
 from app.catalog.genres import GENRES
 from app.catalog.moods import Mood
 from app.catalog.sources import SourceType
@@ -28,6 +29,7 @@ LONGEST_MOOD = max((mood.value for mood in Mood), key=len)
 LARGEST: dict[type[CallbackData], list[CallbackData]] = {
     MenuCB: [MenuCB(action=action) for action in MenuAction],
     LanguageCB: [LanguageCB(language=language) for language in Language],
+    GenrePageCB: [GenrePageCB(page=99)],
     ChooseSizeCB: [
         ChooseSizeCB(source=SourceType.ARTIST, value=SPOTIFY_ID),
         ChooseSizeCB(source=SourceType.GENRE, value=LONGEST_GENRE),
@@ -78,6 +80,8 @@ def test_packed_data_fits_and_round_trips(instance: CallbackData) -> None:
         (BuildCB, "pb:genre:ro ck:50"),
         (BuildCB, "pb:genre:rock:50:extra"),
         (ChooseSizeCB, "ps:genre:" + "x" * 41),
+        (GenrePageCB, "gp:-1"),
+        (GenrePageCB, "gp:100"),
     ],
 )
 def test_unknown_values_are_rejected(cls: type[CallbackData], packed: str) -> None:

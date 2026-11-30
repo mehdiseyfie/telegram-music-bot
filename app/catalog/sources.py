@@ -38,6 +38,11 @@ def genre_queries(genre: str) -> list[str]:
     return queries
 
 
+def display_name(slug: str) -> str:
+    """A genre or mood slug as a person would write it: "hip-hop" -> "Hip Hop"."""
+    return slug.replace("-", " ").title()
+
+
 def mood_queries(mood: Mood) -> list[str]:
     return list(MOOD_QUERIES[mood])
 

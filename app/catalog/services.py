@@ -21,7 +21,7 @@ from app.integrations.spotify import (
 from .exceptions import UnknownChoiceError
 from .genres import GENRE_SET
 from .moods import Mood
-from .sources import SourceType, field_query, genre_queries, mood_queries
+from .sources import SourceType, display_name, field_query, genre_queries, mood_queries
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +87,7 @@ async def find_tracks(
             tracks = await search_tracks(
                 spotify=spotify, queries=genre_queries(source_value), target_count=count
             )
-            title = f"{_display(source_value)} Genre Playlist"
+            title = f"{display_name(source_value)} Genre Playlist"
 
         case SourceType.MOOD:
             try:
@@ -97,7 +97,7 @@ async def find_tracks(
             tracks = await search_tracks(
                 spotify=spotify, queries=mood_queries(mood), target_count=count
             )
-            title = f"{_display(mood.value)} Mood Playlist"
+            title = f"{display_name(mood.value)} Mood Playlist"
 
         case SourceType.ARTIST:
             try:
@@ -145,7 +145,3 @@ async def _tracks_like(
     others = await search_tracks(spotify=spotify, queries=queries, target_count=count)
     tracks = [seed, *(track for track in others if track.id != seed.id)][:count]
     return tracks, f"Inspired by {seed.name}"
-
-
-def _display(slug: str) -> str:
-    return slug.replace("-", " ").title()
