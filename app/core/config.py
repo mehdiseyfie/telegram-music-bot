@@ -157,4 +157,6 @@ settings = Settings()
 # `alembic/env.py` imports each of these so autogenerate can see the tables.
 # A model whose module is missing here is invisible to alembic: it will never
 # get a migration, and the table simply will not exist.
-MODEL_MODULES: list[str] = []
+MODEL_MODULES: list[str] = [
+    "app.users.models",
+]

@@ -186,10 +186,12 @@ Each phase is one PR, and ends with `make checks` and `make test` green.
 - Checks: `make checks` is green and `make test` passes 21 tests, including `/start` through `feed_update`.
   Smoke-tested against the dev Postgres: `cli migrate`, `cli check-db`, and `cli run-bot` refusing
   to start without a token.
-- **Host issue, not the project:** snap Docker's AppArmor profile once denied `docker stop`/`rm`
-  on this machine, leaving containers from `make up` / `make test` behind. `sudo snap restart docker`
-  fixed it; `make test` now cleans up after itself. If it comes back, restart Docker the same way
-  (and `sudo aa-remove-unknown` if that isn't enough).
+- **Host issue, not the project:** snap Docker's AppArmor profile denies `docker stop`/`rm` on this
+  machine (`apparmor="DENIED" ... signal=kill peer="snap.docker.dockerd"`), so containers from
+  `make up` / `make test` can't be removed and the next `make test` fails on the container name.
+  `sudo snap restart docker` clears the stuck containers but not the cause: every container
+  started afterwards is stuck again (seen again 2026-12-01). The lasting fix is Docker Engine from
+  Docker's apt repository instead of the snap.
 
 **Original steps:**
 - Copy from fast-project: `pyproject.toml` (poetry, ruff, mypy, pytest settings), `Makefile`,
@@ -212,7 +214,42 @@ Each phase is one PR, and ends with `make checks` and `make test` green.
   returns canned results. Component tests then run `await dp.feed_update(bot, update)`.
 - **Done when** a placeholder `/start` replies through `feed_update` in a component test, and CI is green.
 
-### Phase 2: Users, context, i18n, errors, main menu
+### Phase 2: Users, context, i18n, errors, main menu, done 2026-12-01
+
+**What landed:**
+- `users/`:
+  - Model, migration `20261130220152_create_users`, `register_user` (one `INSERT ... ON CONFLICT
+    DO UPDATE ... RETURNING`; never touches `language`), and `change_language`.
+  - `UserContext` cache helpers that treat any redis failure as a miss.
+  - The language picker (`/language` and the menu button).
+- `i18n/` (`Language`, `t`, `language_from_telegram`), the `context` and `user` middlewares,
+  `app/errors.py` (`on_error`), and the main menu (`/start`, `/menu`, the Home button).
+- Checks:
+  - `make checks` is green and `make test` passes 89 tests. The migration upgrades, downgrades
+    and upgrades again, and `alembic check` finds no drift.
+  - Tests cover the cases named below, plus: legacy buttons, inaccessible messages,
+    "message is not modified", a redis outage, a database outage during registration, and
+    an exception never leaking its text.
+
+**Deviations from the steps below:**
+- **Router factories.** Every handlers module exposes `create_router()` instead of a module-level
+  `router`. aiogram attaches a router to exactly one parent, so a module-level router breaks the
+  second dispatcher built in a process (every test builds one). The Phase 1 tests passed only
+  because xdist spread them across workers.
+- **`menu/fallback.py`**, included last: plain text gets the main menu, and any unrecognised button
+  is answered and leads back to the menu. That covers the buttons on messages the legacy bot already
+  sent, which would otherwise spin forever after the cutover.
+- **Placeholder alerts.** The Songs / Artists / Moods / Genres buttons answer with a
+  `menu.coming_soon` alert until Phases 4–5 replace that handler.
+- **Message keys.** Only the keys in use were ported (`menu.*`, `language.*`, `errors.*`); the
+  legacy `LANGS` strings arrive with the features that use them.
+- **`app/core/telegram.show_in_place`** edits the pressed message, or sends a new one when
+  Telegram won't allow the edit.
+- **No `users/selectors.py` yet.** Nothing reads users outside the upsert; Phase 4's job adds
+  the first selector.
+- **Ruff.** `app/i18n/fa.py` ignores RUF001: Persian letters aren't Latin look-alikes there.
+
+**Original steps:**
 - `users/` domain (section 2) + migration; `i18n/` (port `LANGS`, add the missing keys from #16).
 - Middlewares:
   - `context`: sets the ContextVars for logging.

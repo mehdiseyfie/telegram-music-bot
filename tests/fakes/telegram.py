@@ -16,8 +16,16 @@ from typing import Any
 
 from aiogram import Bot
 from aiogram.client.session.base import BaseSession
-from aiogram.methods import SendMessage, TelegramMethod
-from aiogram.types import Chat, Message, MessageEntity, Update, User
+from aiogram.methods import EditMessageText, SendMessage, TelegramMethod
+from aiogram.types import (
+    CallbackQuery,
+    Chat,
+    InaccessibleMessage,
+    Message,
+    MessageEntity,
+    Update,
+    User,
+)
 
 TEST_BOT_TOKEN = "42:TEST-TOKEN"
 
@@ -63,7 +71,8 @@ class RecordingSession(BaseSession):
                 },
                 context={"bot": bot},
             )
-        if method.__returning__ is bool:
+        if method.__returning__ is bool or isinstance(method, EditMessageText):
+            # EditMessageText returns `Message | bool`; no handler reads it.
             return True
         raise AssertionError(
             f"RecordingSession has no result for {type(method).__name__}; "
@@ -117,5 +126,37 @@ def message_update(
             from_user=user,
             text=text,
             entities=entities,
+        ),
+    )
+
+
+def callback_update(
+    data: str,
+    *,
+    user: User | None = None,
+    update_id: int = 1,
+    message_id: int = 500,
+    accessible: bool = True,
+) -> Update:
+    """A button press on a message the bot sent earlier.
+
+    `accessible=False` models a message older than 48 hours, which Telegram
+    delivers as `InaccessibleMessage` and no longer lets the bot edit.
+    """
+    user = user or make_user()
+    chat = Chat(id=user.id, type="private")
+    message: Message | InaccessibleMessage
+    if accessible:
+        message = Message(message_id=message_id, date=_now(), chat=chat, text="(earlier message)")
+    else:
+        message = InaccessibleMessage(chat=chat, message_id=message_id)
+    return Update(
+        update_id=update_id,
+        callback_query=CallbackQuery(
+            id=f"cbq-{update_id}",
+            from_user=user,
+            chat_instance="test-chat",
+            message=message,
+            data=data,
         ),
     )

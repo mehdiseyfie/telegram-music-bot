@@ -72,6 +72,8 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "cli/*" = ["T20"]
+# Persian text: its letters are not look-alikes of Latin ones there.
+"app/i18n/fa.py" = ["RUF001"]
 "scripts/*" = ["T20"]
 
 [tool.ruff.format]

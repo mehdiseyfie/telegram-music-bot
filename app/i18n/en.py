@@ -1,0 +1,22 @@
+"""English messages. Keys are `<area>.<name>`; keep `fa.py` in step."""
+
+MESSAGES: dict[str, str] = {
+    # Main menu
+    "menu.title": (
+        "🚀 <b>Main Menu</b>\n\n"
+        "How would you like to explore music today? Choose one of the options below:"
+    ),
+    "menu.discover_songs": "🎵 Discover Songs",
+    "menu.explore_artists": "🎤 Explore Artists",
+    "menu.playlist_by_mood": "😊 Playlist by Mood",
+    "menu.dive_into_genres": "🎸 Dive into Genres",
+    "menu.change_language": "🌐 Change Language",
+    "menu.back": "🔙 Back to Main Menu",
+    "menu.coming_soon": "This part of the bot is being rebuilt and will be back soon.",
+    # Language
+    "language.prompt": "🌐 <b>Language</b>\n\nPlease select your language:",
+    "language.changed": "Language set to English.",
+    # Errors
+    "errors.generic": "Something went wrong on our side. Please try again in a moment.",
+    "errors.user_not_found": "We could not find your account. Send /start and try again.",
+}

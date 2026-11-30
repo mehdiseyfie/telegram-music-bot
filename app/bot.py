@@ -1,8 +1,8 @@
 """Assembles the bot.
 
 This is the only module that knows the full router and middleware map. Domain
-modules export a plain `Router` and never include each other's routers, so the
-shape of the bot is readable in one place.
+handler modules export a `create_router()` factory and never include each
+other's routers, so the shape of the bot is readable in one place.
 
 The process-wide dependencies -- `database`, `cache`, later `spotify` and
 `jobs` -- are created once in `run_polling` and stored on the dispatcher.
@@ -26,7 +26,11 @@ from app.core.cache import CacheBackend, create_cache
 from app.core.config import settings
 from app.core.database import Database, create_database
 from app.core.logger import initialize_logging
-from app.menu.handlers import router as menu_router
+from app.errors import on_error
+from app.menu import fallback as menu_fallback
+from app.menu import handlers as menu_handlers
+from app.middlewares import ContextMiddleware, UserMiddleware
+from app.users import handlers as users_handlers
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +60,19 @@ def create_dispatcher(*, database: Database, cache: CacheBackend) -> Dispatcher:
     dispatcher["database"] = database
     dispatcher["cache"] = cache
 
-    dispatcher.include_router(menu_router)
+    # Outer middlewares run in registration order, after aiogram's own
+    # (ErrorsMiddleware first, so a failure in ours still reaches `on_error`).
+    dispatcher.update.outer_middleware(ContextMiddleware())
+    dispatcher.update.outer_middleware(UserMiddleware())
+    dispatcher.errors.register(on_error)
+
+    # Routers are tried in this order; the fallback must stay last. Each is
+    # built fresh: aiogram attaches a router to exactly one parent.
+    dispatcher.include_routers(
+        users_handlers.create_router(),
+        menu_handlers.create_router(),
+        menu_fallback.create_router(),
+    )
     return dispatcher
 
 

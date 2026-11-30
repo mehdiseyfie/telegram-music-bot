@@ -10,11 +10,15 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
-from typing import Any, ClassVar
+import uuid
+from typing import Any, ClassVar, NewType
 
 import sqlalchemy as sa
 from sqlalchemy import DateTime
+from sqlalchemy import types as t
 from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, mapped_column
+
+UserId = NewType("UserId", uuid.UUID)
 
 
 def utcnow() -> datetime.datetime:
@@ -55,4 +59,6 @@ def column_values(instance: Any) -> dict[str, Any]:
 class SQLBase(DeclarativeBase, MappedAsDataclass, kw_only=True):
     """Models are dataclasses: `User(telegram_id=1)` is checked at type-check time."""
 
-    type_annotation_map: ClassVar[dict] = {}
+    type_annotation_map: ClassVar[dict] = {
+        UserId: t.UUID,
+    }
