@@ -159,4 +159,5 @@ settings = Settings()
 # get a migration, and the table simply will not exist.
 MODEL_MODULES: list[str] = [
     "app.users.models",
+    "app.playlists.models",
 ]

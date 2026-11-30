@@ -327,7 +327,46 @@ Each phase is one PR, and ends with `make checks` and `make test` green.
   - unit, catalog: against `FakeSpotify`, porting the intent of `tests/test_spotify.py`.
 - Resolves #1, #2, #11, #14, #20 and #21 (one client, async, no spotipy).
 
-### Phase 4: Playlists + jobs
+### Phase 4: Playlists + jobs, done 2026-12-01
+
+**What landed:**
+- `playlists/`:
+  - Models and migration `20261130223458_create_playlists`: every constraint named,
+    `playlists_one_in_flight_per_owner` as a partial unique index, and the keyset listing index.
+    It upgrades, downgrades and upgrades again, and `alembic check` finds no drift.
+  - Services: `request_playlist`, `start_building`, `complete_playlist`, `fail_playlist`,
+    `fail_stuck_playlists`. Every status change is one `UPDATE ... WHERE status IN (...) RETURNING`.
+  - Callbacks `ChooseSizeCB` (`ps:`) and `BuildCB` (`pb:`), plus views and handlers.
+  - The job `build_playlist(request: BuildRequest)`.
+- `core/jobs.py` `JobRunner`, and `core/telegram.edit_or_send` (`show_in_place` now returns where
+  the screen ended up).
+- `catalog.validate_source`: offline checks for a genre, a mood, or a 22-character Spotify id.
+- `run_polling` uses an `AsyncExitStack`, so shutdown runs in reverse: jobs (up to 30 s) → cache →
+  database → Spotify → bot session. At startup it fails every build left in flight.
+- `cli fail-stuck-playlists --minutes 15`.
+- Checks: `make checks` is green, the full suite passes 203 tests, and the playlist and job tests
+  passed 6 repeated runs.
+  - The `cli run-bot` smoke test (fake token, dev Postgres) failed a planted `building` row as
+    `interrupted` at startup, then shut down cleanly when Telegram refused the token.
+
+**Deviations from the steps below:**
+- **No `IntegrityError` translation.** `request_playlist` uses `INSERT ... ON CONFLICT (owner_id)
+  WHERE status IN (...) DO NOTHING RETURNING`. No row back means `PlaylistInFlightError`, raised by
+  the service itself. That keeps the rule in the service and leaves the transaction usable.
+- **The sweep at startup fails every in-flight build** (`older_than=0`): jobs live in the process,
+  so nothing from a previous run can still be building. The CLI command keeps the 15-minute default.
+- **`BuildRequest`** carries the chat and message ids and the user's language, so the job needs no
+  user lookup. As a result there is still no `users/selectors.py`, and no `playlists/selectors.py`.
+- **Size picker.** `ChooseSizeCB` is the "how many tracks?" step and `BuildCB` the build (the
+  plan's `CountCB`). Phase 5's genre/mood/inline screens lead into `ChooseSizeCB`.
+- **Nothing reaches this flow from the menu yet.** The Songs / Artists / Moods / Genres buttons still
+  show "coming soon" until Phase 5.
+- **Error codes**: `no_tracks`, `unknown_choice`, `rate_limited`, `spotify_unavailable`, `error`, and
+  `interrupted` (from the sweep), each with its own message.
+  - A failure after the Spotify playlist was created logs that playlist's id at ERROR for manual
+    clean-up (#11).
+
+**Original steps:**
 - `playlists/` domain (section 2) + migration. `core/jobs.py`: a semaphore-bounded runner that keeps
   task references, logs failures, and waits for running jobs on shutdown (with a timeout).
 - Flow:

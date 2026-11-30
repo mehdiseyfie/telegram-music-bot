@@ -4,8 +4,7 @@ This is the only module that knows the full router and middleware map. Domain
 handler modules export a `create_router()` factory and never include each
 other's routers, so the shape of the bot is readable in one place.
 
-The process-wide dependencies -- `database`, `cache`, `spotify`, later
-`jobs` -- are created once in `run_polling` and stored on the dispatcher.
+The process-wide dependencies -- `database`, `cache`, `spotify` and `jobs` -- are created once in `run_polling` and stored on the dispatcher.
 aiogram passes them to every handler and middleware that names them as a
 keyword argument, the way FastAPI passes `Depends(...)` values; tests put fakes
 in the same slots.
@@ -14,7 +13,9 @@ in the same slots.
 from __future__ import annotations
 
 import asyncio
+import datetime
 import logging
+from contextlib import AsyncExitStack
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -25,18 +26,23 @@ from aiogram.enums import ParseMode
 from app.core.cache import CacheBackend, create_cache
 from app.core.config import settings
 from app.core.database import Database, create_database
+from app.core.jobs import JobRunner
 from app.core.logger import initialize_logging
 from app.errors import on_error
 from app.integrations.spotify import SpotifyClient, create_spotify_client
 from app.menu import fallback as menu_fallback
 from app.menu import handlers as menu_handlers
 from app.middlewares import ContextMiddleware, UserMiddleware
+from app.playlists import handlers as playlists_handlers
+from app.playlists.services import fail_stuck_playlists
 from app.users import handlers as users_handlers
 
 logger = logging.getLogger(__name__)
 
 DB_CONNECT_RETRIES = 5
 DB_CONNECT_BACKOFF_SECONDS = 1
+# How long a running playlist build may take to finish once the bot is stopping.
+JOB_SHUTDOWN_TIMEOUT_SECONDS = 30
 
 
 class DatabaseUnavailableError(RuntimeError):
@@ -57,12 +63,13 @@ def create_bot(session: BaseSession | None = None) -> Bot:
 
 
 def create_dispatcher(
-    *, database: Database, cache: CacheBackend, spotify: SpotifyClient
+    *, database: Database, cache: CacheBackend, spotify: SpotifyClient, jobs: JobRunner
 ) -> Dispatcher:
     dispatcher = Dispatcher()
     dispatcher["database"] = database
     dispatcher["cache"] = cache
     dispatcher["spotify"] = spotify
+    dispatcher["jobs"] = jobs
 
     # Outer middlewares run in registration order, after aiogram's own
     # (ErrorsMiddleware first, so a failure in ours still reaches `on_error`).
@@ -74,6 +81,7 @@ def create_dispatcher(
     # built fresh: aiogram attaches a router to exactly one parent.
     dispatcher.include_routers(
         users_handlers.create_router(),
+        playlists_handlers.create_router(),
         menu_handlers.create_router(),
         menu_fallback.create_router(),
     )
@@ -94,28 +102,36 @@ async def wait_for_database(database: Database) -> None:
 
 
 async def run_polling() -> None:
-    """Run the bot until interrupted, then release every connection."""
+    """Run the bot until interrupted, then release everything in reverse order:
+    background jobs first (they still use the bot, Spotify and the database)."""
     initialize_logging()
 
-    bot = create_bot()
-    spotify = create_spotify_client()
-    database = create_database()
-    try:
+    async with AsyncExitStack() as stack:
+        bot = create_bot()
+        stack.push_async_callback(bot.session.close)
+        spotify = create_spotify_client()
+        stack.push_async_callback(spotify.close)
+        database = create_database()
+        stack.push_async_callback(database.dispose)
+
         await wait_for_database(database)
         cache = await create_cache()
-        try:
-            dispatcher = create_dispatcher(database=database, cache=cache, spotify=spotify)
-            logger.info("starting long polling")
-            # Updates run as concurrent tasks (aiogram's default); the limit
-            # keeps them from queueing up behind an exhausted database pool.
-            await dispatcher.start_polling(
-                bot,
-                handle_as_tasks=True,
-                tasks_concurrency_limit=settings.UPDATE_CONCURRENCY_LIMIT,
-            )
-        finally:
-            await cache.close()
-    finally:
-        await database.dispose()
-        await spotify.close()
-        await bot.session.close()
+        stack.push_async_callback(cache.close)
+
+        # Jobs live in this process, so nothing from a previous run is still
+        # building: release every playlist it left in flight.
+        async with database.begin() as session:
+            await fail_stuck_playlists(session=session, older_than=datetime.timedelta(0))
+
+        jobs = JobRunner(concurrency=settings.PLAYLIST_BUILD_CONCURRENCY)
+        stack.push_async_callback(jobs.shutdown, timeout=JOB_SHUTDOWN_TIMEOUT_SECONDS)
+
+        dispatcher = create_dispatcher(database=database, cache=cache, spotify=spotify, jobs=jobs)
+        logger.info("starting long polling")
+        # Updates run as concurrent tasks (aiogram's default); the limit
+        # keeps them from queueing up behind an exhausted database pool.
+        await dispatcher.start_polling(
+            bot,
+            handle_as_tasks=True,
+            tasks_concurrency_limit=settings.UPDATE_CONCURRENCY_LIMIT,
+        )

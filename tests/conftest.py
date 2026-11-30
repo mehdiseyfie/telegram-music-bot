@@ -31,6 +31,7 @@ os.environ.setdefault("ENV_FILE", str(Path(__file__).parent / ".test.env"))
 from app.bot import create_bot, create_dispatcher
 from app.core.config import MODEL_MODULES, settings
 from app.core.database import Database, SQLBase
+from app.core.jobs import JobRunner
 from tests.fakes import FakeSpotify, MockCacheBackend, RecordingSession
 
 for _module_path in MODEL_MODULES:
@@ -72,6 +73,14 @@ def spotify() -> FakeSpotify:
     return FakeSpotify()
 
 
+@pytest_asyncio.fixture
+async def jobs() -> AsyncIterator[JobRunner]:
+    """The real runner. `await jobs.wait_idle()` lets a test see a job's outcome."""
+    runner = JobRunner(concurrency=4)
+    yield runner
+    await runner.shutdown(timeout=5)
+
+
 @pytest.fixture
 def telegram() -> RecordingSession:
     """The bot's session: `telegram.sent(SendMessage)` is what the bot said."""
@@ -84,5 +93,7 @@ def bot(telegram: RecordingSession) -> Bot:
 
 
 @pytest.fixture
-def dispatcher(database: Database, cache: MockCacheBackend, spotify: FakeSpotify) -> Dispatcher:
-    return create_dispatcher(database=database, cache=cache, spotify=spotify)
+def dispatcher(
+    database: Database, cache: MockCacheBackend, spotify: FakeSpotify, jobs: JobRunner
+) -> Dispatcher:
+    return create_dispatcher(database=database, cache=cache, spotify=spotify, jobs=jobs)

@@ -9,6 +9,7 @@ import typer
 from cli import (
     check_db,
     check_genres,
+    fail_stuck_playlists,
     makemigrations,
     migrate,
     reset_db,
@@ -25,6 +26,7 @@ app.command()(reset_db.reset_db)
 app.command()(check_db.check_db)
 app.command()(spotify_auth.spotify_auth)
 app.command()(check_genres.check_genres)
+app.command()(fail_stuck_playlists.fail_stuck_playlists)
 
 if __name__ == "__main__":
     app()

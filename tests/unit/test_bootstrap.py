@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 from app.bot import create_bot, create_dispatcher
 from app.core.config import ConfigurationError, settings
 from app.core.database import Database
+from app.core.jobs import JobRunner
 from app.exceptions import AppError
 from cli.__main__ import app as cli_app
 from tests.fakes import FakeSpotify, MockCacheBackend, RecordingSession
@@ -26,6 +27,7 @@ def test_cli_lists_every_command() -> None:
         "check-db",
         "spotify-auth",
         "check-genres",
+        "fail-stuck-playlists",
     ):
         assert command in result.output
 
@@ -47,12 +49,14 @@ def test_dispatcher_carries_its_dependencies() -> None:
     database = Database(settings.TEST_DATABASE_URL)  # creating an engine does not connect
     cache = MockCacheBackend()
     spotify = FakeSpotify()
+    jobs = JobRunner(concurrency=1)
 
-    dispatcher = create_dispatcher(database=database, cache=cache, spotify=spotify)
+    dispatcher = create_dispatcher(database=database, cache=cache, spotify=spotify, jobs=jobs)
 
     assert dispatcher["database"] is database
     assert dispatcher["cache"] is cache
     assert dispatcher["spotify"] is spotify
+    assert dispatcher["jobs"] is jobs
 
 
 def test_app_error_carries_a_key_and_params() -> None:

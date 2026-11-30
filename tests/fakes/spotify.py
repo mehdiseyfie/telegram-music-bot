@@ -3,6 +3,7 @@ record of every call and every playlist "created"."""
 
 from __future__ import annotations
 
+import asyncio
 import itertools
 from collections.abc import Sequence
 from typing import Any
@@ -59,6 +60,16 @@ class FakeSpotify:
         self.playlists: dict[str, dict[str, Any]] = {}
         self._playlist_ids = itertools.count(1)
         self.closed = False
+        # Set `gate` to hold every search until the test calls `gate.set()`.
+        self.gate: asyncio.Event | None = None
+        # method name -> exception that method raises
+        self.failures: dict[str, Exception] = {}
+
+    async def _enter(self, method: str) -> None:
+        if self.gate is not None and method in ("search_tracks", "search_artists"):
+            await self.gate.wait()
+        if method in self.failures:
+            raise self.failures[method]
 
     def add_tracks(self, *tracks: Track) -> None:
         self.tracks.update({track.id: track for track in tracks})
@@ -70,16 +81,19 @@ class FakeSpotify:
         self, query: str, *, limit: int = SEARCH_PAGE_LIMIT, offset: int = 0
     ) -> Page[Track]:
         self.calls.append(("search_tracks", query, limit, offset))
+        await self._enter("search_tracks")
         pages = self.track_pages.get(query, [])
         index = offset // SEARCH_PAGE_LIMIT
         return pages[index] if index < len(pages) else Page[Track](items=[], next=None)
 
     async def search_artists(self, query: str, *, limit: int = SEARCH_PAGE_LIMIT) -> Page[Artist]:
         self.calls.append(("search_artists", query, limit))
+        await self._enter("search_artists")
         return Page[Artist](items=self.artist_results.get(query, [])[:limit])
 
     async def get_track(self, track_id: str) -> Track:
         self.calls.append(("get_track", track_id))
+        await self._enter("get_track")
         try:
             return self.tracks[track_id]
         except KeyError:
@@ -87,6 +101,7 @@ class FakeSpotify:
 
     async def get_artist(self, artist_id: str) -> Artist:
         self.calls.append(("get_artist", artist_id))
+        await self._enter("get_artist")
         try:
             return self.artists[artist_id]
         except KeyError:
@@ -95,8 +110,9 @@ class FakeSpotify:
     async def create_playlist(
         self, *, name: str, description: str, public: bool = True
     ) -> SpotifyPlaylist:
-        playlist_id = f"pl{next(self._playlist_ids)}"
         self.calls.append(("create_playlist", name))
+        await self._enter("create_playlist")
+        playlist_id = f"pl{next(self._playlist_ids)}"
         self.playlists[playlist_id] = {"name": name, "description": description, "uris": []}
         return SpotifyPlaylist(
             id=playlist_id,
@@ -105,6 +121,7 @@ class FakeSpotify:
 
     async def add_playlist_items(self, playlist_id: str, uris: Sequence[str]) -> None:
         self.calls.append(("add_playlist_items", playlist_id, len(uris)))
+        await self._enter("add_playlist_items")
         self.playlists[playlist_id]["uris"].extend(uris)
 
     async def close(self) -> None:

@@ -16,6 +16,19 @@ MESSAGES: dict[str, str] = {
     # Language
     "language.prompt": "🌐 <b>Language</b>\n\nPlease select your language:",
     "language.changed": "Language set to English.",
+    # Playlists
+    "playlists.choose_size": "How many tracks should your playlist have?",
+    "playlists.size": "{count} tracks",
+    "playlists.building": "⏳ Building your playlist… This can take up to a minute.",
+    "playlists.ready": "🎉 Your playlist <b>{title}</b> is ready!",
+    "playlists.fewer_tracks": "Spotify only had {found} of the {requested} tracks you asked for.",
+    "playlists.open": "🎧 Open in Spotify",
+    "playlists.another": "🔁 Make another one",
+    "playlists.in_flight": "Your previous playlist is still being built. Please wait for it to finish.",
+    "playlists.no_tracks": "Spotify found no tracks for this choice, so no playlist was created. Try another one!",
+    "playlists.rate_limited": "Spotify is busy right now. Please try again in a minute.",
+    "playlists.spotify_unavailable": "Spotify is not answering right now. Please try again in a few minutes.",
+    "playlists.failed": "Something went wrong while building your playlist. Please try again.",
     # Errors
     "errors.generic": "Something went wrong on our side. Please try again in a moment.",
     "errors.user_not_found": "We could not find your account. Send /start and try again.",

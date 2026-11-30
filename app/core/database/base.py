@@ -19,6 +19,7 @@ from sqlalchemy import types as t
 from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, mapped_column
 
 UserId = NewType("UserId", uuid.UUID)
+PlaylistId = NewType("PlaylistId", uuid.UUID)
 
 
 def utcnow() -> datetime.datetime:
@@ -61,4 +62,5 @@ class SQLBase(DeclarativeBase, MappedAsDataclass, kw_only=True):
 
     type_annotation_map: ClassVar[dict] = {
         UserId: t.UUID,
+        PlaylistId: t.UUID,
     }
