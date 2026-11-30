@@ -51,8 +51,6 @@ logs/
 .cache-*
 .pytest_cache/
 
-# The legacy bot's virtualenv; safe to delete now that its code is gone
-.venv-legacy/
 
 # Tooling caches
 .mypy_cache/

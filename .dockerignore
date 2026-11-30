@@ -1,7 +1,6 @@
 .git
 .github
 .venv
-.venv-legacy
 .mypy_cache
 .pytest_cache
 .ruff_cache
