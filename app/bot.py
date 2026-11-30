@@ -15,7 +15,8 @@ from __future__ import annotations
 import asyncio
 import datetime
 import logging
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, suppress
+from pathlib import Path
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -27,6 +28,7 @@ from app.catalog import handlers as catalog_handlers
 from app.core.cache import CacheBackend, RedisBackend, create_redis
 from app.core.config import settings
 from app.core.database import Database, create_database
+from app.core.heartbeat import beat_forever
 from app.core.jobs import JobRunner
 from app.core.logger import initialize_logging
 from app.core.ratelimit import RateLimiter, RedisRateLimiter
@@ -155,6 +157,14 @@ async def run_polling() -> None:
         jobs = JobRunner(concurrency=settings.PLAYLIST_BUILD_CONCURRENCY)
         stack.push_async_callback(jobs.shutdown, timeout=JOB_SHUTDOWN_TIMEOUT_SECONDS)
 
+        heartbeat = asyncio.create_task(
+            beat_forever(
+                Path(settings.HEARTBEAT_FILE), interval=settings.HEARTBEAT_INTERVAL_SECONDS
+            ),
+            name="heartbeat",
+        )
+        stack.push_async_callback(_cancel, heartbeat)
+
         dispatcher = create_dispatcher(
             database=database,
             cache=cache,
@@ -171,3 +181,9 @@ async def run_polling() -> None:
             handle_as_tasks=True,
             tasks_concurrency_limit=settings.UPDATE_CONCURRENCY_LIMIT,
         )
+
+
+async def _cancel(task: asyncio.Task[None]) -> None:
+    task.cancel()
+    with suppress(asyncio.CancelledError):
+        await task

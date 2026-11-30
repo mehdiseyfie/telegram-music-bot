@@ -51,7 +51,7 @@ logs/
 .cache-*
 .pytest_cache/
 
-# Legacy virtualenv (python-telegram-bot / MySQL code, until Phase 7)
+# The legacy bot's virtualenv; safe to delete now that its code is gone
 .venv-legacy/
 
 # Tooling caches

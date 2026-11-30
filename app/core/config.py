@@ -44,9 +44,6 @@ class DatabaseConfiguration(BaseSettings):
 
     # Set this to override the parts above with a ready-made URL (a managed
     # database usually hands you one). Left empty, it is assembled below.
-    #
-    # While the legacy bot still lives in this repository its `.env` uses the
-    # same DB_* names for MySQL, so set DATABASE_URL explicitly until Phase 7.
     DATABASE_URL: str = ""
 
     DB_POOL_SIZE: int = 10
@@ -112,12 +109,19 @@ class LimitsConfiguration(BaseSettings):
     PLAYLIST_BUILD_CONCURRENCY: int = 4
 
 
+class HealthConfiguration(BaseSettings):
+    # Touched by the running bot; read by `cli healthcheck` (the Docker HEALTHCHECK).
+    HEARTBEAT_FILE: str = "/tmp/telegram-music-bot.heartbeat"
+    HEARTBEAT_INTERVAL_SECONDS: int = 30
+
+
 class Settings(
     DatabaseConfiguration,
     CacheConfiguration,
     TelegramConfiguration,
     SpotifyConfiguration,
     LimitsConfiguration,
+    HealthConfiguration,
 ):
     PROJECT_NAME: str = "Telegram Music Bot"
     VERSION: str = "0.1.0"

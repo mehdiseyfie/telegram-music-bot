@@ -487,7 +487,44 @@ Each phase is one PR, and ends with `make checks` and `make test` green.
   - Each callback is answered exactly once (#18).
 - Component tests for both, including "Redis down" and "Telegram API error".
 
-### Phase 7: Ops and cleanup
+### Phase 7: Ops and cleanup, done 2026-12-01
+
+**What landed:**
+- **`Dockerfile`**: multi-stage, non-root (uid 10001), JSON logs by default,
+  `HEALTHCHECK python -m cli healthcheck`, `CMD python -m cli run-bot`. It builds (229 MB) and runs.
+- **`docker-compose.yml`**: `migrate` (one-shot) → `bot`, plus `postgres` and `redis`.
+  - Nothing is published on the host, and Redis keeps nothing on disk.
+  - `DB_USER`, `DB_PASSWORD`, `DB_NAME` and `CACHE_PASSWORD` are required (`${VAR:?}`); compose
+    refuses to start rather than run Redis without a password.
+  - `docker compose config` validates.
+- **Health**: `app/core/heartbeat.py` (the bot touches `HEARTBEAT_FILE` every 30 s from its event
+  loop) and `cli healthcheck` (unhealthy after three missed beats).
+- **`cli import-mysql --mysql-url ...`** (or `LEGACY_MYSQL_URL`), using `pymysql`:
+  - Copies users only, keeping their uuids and languages.
+  - Unreadable languages fall back to English; rows without a usable Telegram id are counted and
+    skipped.
+  - `ON CONFLICT DO NOTHING`, so it can run again, and anyone who reached the new bot first keeps
+    their row.
+- **Deleted**:
+  - The packages `bot_service/`, `database_service/`, `spotify_service/`, `api_gateway/`, and
+    `loadtests/`, `tests_legacy/`, `alembic_legacy/` with `alembic_legacy.ini`.
+  - The root modules `config.py`, `logging_config.py`, `run.py`, `db_test.py`.
+  - `nginx.conf`, `logstash.conf`, `requirements*.txt`, `scripts/spotify_auth.py`.
+  - The ruff excludes and the `test-legacy` target that existed for them.
+- **New `README.md` and `STYLEGUIDE.md`.** `REVIEW.md` is marked closed, pointing here and at
+  `826adfb`, the last commit with the legacy code. `.env.example` is rewritten for the new bot.
+- Checks: `make checks` is green and the full suite passes 293 tests.
+
+**Deviations from the steps below:**
+- **`.venv-legacy/`** (the old pip virtualenv) is still on disk and still gitignored. Nothing
+  uses it any more; delete it when convenient.
+- **Not run end to end:** `docker compose up`. It needs the real token and production values in
+  `.env`, and this machine's snap Docker can't stop the containers afterwards. That is Phase 8's
+  first step.
+- **The local `.env` still has the legacy shape** (MySQL `DB_*`, no `CACHE_*`). It must be
+  rewritten from `.env.example` before the new bot runs from it (Phase 8).
+
+**Original steps:**
 - `Dockerfile` from the template (non-root, multi-stage). `CMD python -m cli run-bot`.
   The healthcheck reads a heartbeat file that the bot touches every 30 s.
 - `docker-compose.yml`: bot + postgres + redis only. `restart: unless-stopped`, no published DB ports (#8, #9).

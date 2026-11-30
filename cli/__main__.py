@@ -10,6 +10,8 @@ from cli import (
     check_db,
     check_genres,
     fail_stuck_playlists,
+    healthcheck,
+    import_mysql,
     makemigrations,
     migrate,
     reset_db,
@@ -27,6 +29,8 @@ app.command()(check_db.check_db)
 app.command()(spotify_auth.spotify_auth)
 app.command()(check_genres.check_genres)
 app.command()(fail_stuck_playlists.fail_stuck_playlists)
+app.command()(import_mysql.import_mysql)
+app.command()(healthcheck.healthcheck)
 
 if __name__ == "__main__":
     app()

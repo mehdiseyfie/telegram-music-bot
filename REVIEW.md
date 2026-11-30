@@ -1,5 +1,12 @@
 # Code Review — telegram-music-bot
 
+> **Closed (2026-12-01).** This reviews the legacy python-telegram-bot / MySQL code,
+> which was replaced by a rewrite on aiogram 3 and PostgreSQL and then deleted. Every
+> item below is resolved there; [MIGRATION_PLAN.md](MIGRATION_PLAN.md) section 5 maps
+> each one to the phase that resolved it, and each phase records what was done. The
+> file links below point at code that no longer exists; `git checkout 826adfb` is the
+> last commit that still has it.
+
 **Summary**
 - The core feature doesn't work as written. Playlist creation logs in as the app rather than as a Spotify user, which can't create playlists. It also depends on Spotify's recommendations and audio-features endpoints, which Spotify has restricted for many apps. The logs back this up: there are many `invalid_client` errors and failed playlist creations.
 - The "microservices" exist only as folders. There are no Dockerfiles, `spotify_service` and `database_service` don't serve HTTP, and the bot imports them directly. The gateway, nginx and docker-compose setup therefore point at endpoints that don't exist.

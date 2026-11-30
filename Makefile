@@ -75,10 +75,6 @@ test:  ## Start a throwaway postgres, run the tests, tear it down.
 test_%:  ## Run one test by name: make test_start_replies
 	@TEST_FILTER="$*" ./scripts/run_test.sh
 
-.PHONY: test-legacy
-test-legacy:  ## Run the legacy (python-telegram-bot / MySQL) suite in .venv-legacy.
-	@.venv-legacy/bin/python -m pytest tests_legacy
-
 .PHONY: checks
 checks:  ## Run every check CI runs.
 	@echo "  - migration tree"
@@ -89,7 +85,11 @@ checks:  ## Run every check CI runs.
 	@$(MAKE) --no-print-directory lint
 	@echo "checks passed"
 
+.PHONY: docker-build
+docker-build:  ## Build the production image.
+	@docker build -t telegram-music-bot:local .
+
 .PHONY: clean
 clean:  ## Remove caches and build artefacts.
-	@find . -path ./.venv -prune -o -path ./.venv-legacy -prune -o -type d -name __pycache__ -prune -exec rm -rf {} +
+	@find . -path ./.venv -prune -o -type d -name __pycache__ -prune -exec rm -rf {} +
 	@rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage coverage.xml

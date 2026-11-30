@@ -28,6 +28,8 @@ def test_cli_lists_every_command() -> None:
         "spotify-auth",
         "check-genres",
         "fail-stuck-playlists",
+        "import-mysql",
+        "healthcheck",
     ):
         assert command in result.output
 

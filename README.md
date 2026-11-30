@@ -1,339 +1,119 @@
-# 🎵 Telegram Music Bot
+# Telegram Music Bot
 
-A powerful Telegram bot that creates personalized music playlists using the Spotify API, with data persistence through MySQL and Redis caching for optimal performance.
+A Telegram bot that builds Spotify playlists from a genre, a mood, an artist or a
+song. Persian and English.
 
-[![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://www.python.org/downloads/)
-[![Telegram Bot API](https://img.shields.io/badge/Telegram%20Bot%20API-Latest-blue.svg)](https://core.telegram.org/bots/api)
-[![Spotify API](https://img.shields.io/badge/Spotify%20API-v1-green.svg)](https://developer.spotify.com/documentation/web-api/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+- **Browse** genres and moods from the menu, or search songs and artists in inline
+  mode: `@AR_MUSICLAND_BOT shape of you`, `@AR_MUSICLAND_BOT artist: Ebi`,
+  `@AR_MUSICLAND_BOT genre: iranian` -- in any chat.
+- **Pick a size** (50 or 100 tracks). The playlist is built in the background on the
+  bot's own Spotify account, and the link replaces the "building..." message.
+- One build per user at a time, a per-user rate limit, and (optionally) only members
+  of a Telegram channel may use it.
 
-## ✨ Features
+Built with aiogram 3, PostgreSQL (SQLAlchemy 2 async), Redis and httpx, laid out
+after the [HackSoft styleguide](https://github.com/HackSoftware/Django-Styleguide);
+[STYLEGUIDE.md](./STYLEGUIDE.md) has the rules.
 
-- 🎼 **Personalized Playlists**: Create custom playlists based on user preferences
-- 🔍 **Smart Search**: Search for songs, artists, and albums using Spotify's extensive catalog
-- 💾 **Data Persistence**: User preferences and playlists stored in MySQL database
-- ⚡ **Fast Performance**: Redis caching for quick response times
-- 🔐 **User Authentication**: Secure Spotify OAuth integration
-- 📊 **Music Recommendations**: Get personalized music suggestions
-- 🎨 **Rich Media**: Display album artwork and track information
-- 🌐 **Multi-user Support**: Handle multiple users simultaneously
+## Running it locally
 
-## 🛠️ Tech Stack
-
-- **Language**: Python 3.8+
-- **Bot Framework**: python-telegram-bot / aiogram
-- **Music API**: Spotify Web API
-- **Database**: MySQL
-- **Cache**: Redis
-- **Authentication**: OAuth 2.0
-
-## 📋 Prerequisites
-
-Before running this bot, ensure you have the following installed:
-
-- Python 3.8 or higher
-- MySQL Server
-- Redis Server
-- Telegram Bot Token (from [@BotFather](https://t.me/botfather))
-- Spotify Developer Account
-
-## 🚀 Installation
-
-### 1. Clone the Repository
+Needs Python 3.12+, [poetry](https://python-poetry.org/docs/) and Docker.
 
 ```bash
-git clone https://github.com/mehdiseyfie/telegram-music-bot.git
-cd telegram-music-bot
+cp .env.example .env    # then fill in the secrets, see below
+make install            # dependencies and the pre-push hook
+make up                 # postgres and redis in docker
+make migrate
+make run                # long polling; Ctrl+C stops it
 ```
 
-### 2. Create Virtual Environment
+`make help` lists every target; `python -m cli --help` every management command.
+
+### The secrets
+
+- **`TELEGRAM_BOT_TOKEN`**: from [@BotFather](https://t.me/botfather). For inline
+  mode, also send BotFather `/setinline`.
+- **`SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`**: create an app in the
+  [Spotify dashboard](https://developer.spotify.com/dashboard) and add
+  `http://127.0.0.1:8888/callback` under Redirect URIs (a loopback IP; Spotify rejects
+  `localhost`).
+- **`SPOTIFY_REFRESH_TOKEN`**: the bot creates every playlist on one Spotify account
+  of its own. Run `python -m cli spotify-auth`, log in as that account (while the app
+  is in Development Mode it needs Premium), and paste back the address your browser
+  lands on. Run it again if the bot logs that the refresh token was rejected.
+- **`CHANNEL_USERNAME`**: users must be members of this channel. Make the bot an
+  **administrator** of it, or every check fails and everyone is let in (the log says
+  so). Leave it empty to turn the check off.
+
+Telegram and Spotify are unreachable from some networks; `TELEGRAM_PROXY_URL` and
+`SPOTIFY_PROXY_URL` take e.g. `socks5://127.0.0.1:1080`.
+
+## Deploying
 
 ```bash
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+cp .env.example .env    # production values; DB_* and CACHE_PASSWORD create the services
+docker compose up -d --build
+docker compose logs -f bot
 ```
 
-### 3. Install Dependencies
+`docker-compose.yml` runs the bot, PostgreSQL and Redis. Migrations run first, in
+their own one-shot service. Nothing is published on the host: the bot only makes
+outgoing connections. The container's health is a heartbeat file the bot touches
+every 30 seconds (`python -m cli healthcheck`).
+
+Only one process may poll a bot token: stop any other instance before starting
+this one.
+
+## Management commands
+
+| Command | Does |
+| --- | --- |
+| `run-bot` | Run the bot (long polling) |
+| `migrate` / `makemigrations` | Apply / autogenerate migrations |
+| `check-db` | Check the database is reachable |
+| `reset-db` | Drop and recreate every table (local and test only) |
+| `spotify-auth` | Log in as the bot's Spotify account, print the refresh token |
+| `check-genres` | Search every offered genre on Spotify, list the thin ones |
+| `fail-stuck-playlists` | Release builds left in flight (the bot also does this at startup) |
+| `import-mysql` | Copy users from the legacy MySQL database (run at the cutover) |
+| `healthcheck` | Exit non-zero unless the running bot's heartbeat is recent |
+
+## Layout
+
+```
+app/
+  bot.py              builds the Bot and Dispatcher; the only full router and middleware map
+  errors.py           every exception becomes a message here
+  exceptions.py       AppError: a broken rule, rendered in the user's language
+  i18n/               t(), and the en / fa messages
+  core/               settings, database, cache, rate limiter, jobs, logging, heartbeat
+  integrations/spotify/   the Spotify Web API client, behind a protocol
+  middlewares/        context, rate limit, user, channel membership
+  users/  playlists/  catalog/  menu/  subscription/   the domains
+cli/                  python -m cli <command>
+alembic/              migrations
+tests/
+  unit/               no database
+  component/          real postgres and redis, real dispatcher, fake Telegram and Spotify
+  fakes/              RecordingSession, FakeSpotify, MockCacheBackend, FakeRateLimiter
+```
+
+## Tests and checks
 
 ```bash
-pip install -r requirements.txt
+make test       # throwaway postgres and redis, the whole suite, in parallel
+make checks     # what CI runs: migration tree, table names, ruff, mypy
 ```
 
-### 4. Set Up MySQL Database
+Component tests feed real Telegram updates through the real dispatcher and assert on
+the Bot API calls it makes, with Spotify replaced by an in-memory fake.
 
-```bash
-# Log into MySQL
-mysql -u root -p
+## History
 
-# Create database
-CREATE DATABASE telegram_music_bot;
+The bot was rewritten from a python-telegram-bot / MySQL code base in late 2026.
+[REVIEW.md](./REVIEW.md) is the review of the old code, and
+[MIGRATION_PLAN.md](./MIGRATION_PLAN.md) how each finding was resolved.
 
-# Import schema (if schema.sql is provided)
-mysql -u root -p telegram_music_bot < schema.sql
-```
+## License
 
-### 5. Configure Environment Variables
-
-Copy `.env.example` to `.env` in the project root and fill in the values:
-
-```env
-# Telegram Bot Configuration
-TELEGRAM_BOT_TOKEN=your_telegram_bot_token_here
-
-# Spotify API Configuration
-SPOTIFY_CLIENT_ID=your_spotify_client_id
-SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
-SPOTIFY_REDIRECT_URI=http://127.0.0.1:8888/callback
-SPOTIFY_REFRESH_TOKEN=
-
-# MySQL Configuration (used by the bot, the gateway and Alembic)
-# DB_HOST, DB_USER, DB_PASSWORD and DB_NAME are required; DB_PORT defaults to 3306.
-# The password may contain special characters; it is URL-encoded automatically.
-DB_HOST=localhost
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=your_mysql_password
-DB_NAME=telegram_music_bot
-
-# Redis Configuration
-REDIS_HOST=localhost
-REDIS_PORT=6379
-REDIS_PASSWORD=
-REDIS_DB=0
-
-# Application Settings
-DEBUG=False
-LOG_LEVEL=INFO
-
-# Optional: ship logs to Logstash (off by default)
-LOGSTASH_ENABLED=false
-LOGSTASH_HOST=localhost
-LOGSTASH_PORT=5000
-```
-
-### 6. Obtain API Credentials
-
-#### Telegram Bot Token:
-1. Open Telegram and search for [@BotFather](https://t.me/botfather)
-2. Send `/newbot` and follow the instructions
-3. Copy the provided token
-
-#### Spotify API Credentials:
-1. Go to [Spotify Developer Dashboard](https://developer.spotify.com/dashboard)
-2. Log in and create a new app
-3. Copy the Client ID and Client Secret
-4. Under Redirect URIs, add `http://127.0.0.1:8888/callback` (the same value as `SPOTIFY_REDIRECT_URI`).
-   It must be a loopback IP: Spotify no longer accepts `localhost`.
-
-#### Spotify Refresh Token (the bot's own account):
-The bot creates every playlist on one Spotify account of its own, so it needs that account's
-refresh token. While the app is in Development Mode the app owner needs Spotify Premium; log in
-with the account that should own the playlists.
-1. Fill in the rest of `.env` first (the script loads `config.py`, which also needs the `DB_*` settings).
-2. Run `python scripts/spotify_auth.py` on a machine with a browser and approve the consent page.
-3. Copy the printed `SPOTIFY_REFRESH_TOKEN=...` line into `.env`.
-
-Run the script again if Spotify revokes the token or the bot logs that the refresh token is invalid.
-
-## 🎮 Usage
-
-### Start the Bot
-
-`run.py` is the only entrypoint. Run it from the project root:
-
-```bash
-python run.py
-```
-
-### Bot Commands
-
-- `/start` - Initialize the bot and get welcome message
-- `/help` - Display available commands and features
-- `/login` - Connect your Spotify account
-- `/search [query]` - Search for songs, artists, or albums
-- `/playlist` - View your saved playlists
-- `/create` - Create a new playlist
-- `/recommend` - Get personalized music recommendations
-- `/trending` - View trending tracks
-- `/settings` - Configure bot preferences
-- `/logout` - Disconnect Spotify account
-
-### Example Usage
-
-```
-User: /search Bohemian Rhapsody
-Bot: 🔍 Found results for "Bohemian Rhapsody"
-     1. Bohemian Rhapsody - Queen
-     2. Bohemian Rhapsody - Panic! At The Disco
-     ...
-
-User: /create Summer Vibes
-Bot: ✨ Creating playlist "Summer Vibes"...
-     Playlist created successfully!
-```
-
-## 📁 Project Structure
-
-```
-telegram-music-bot/
-├── bot/
-│   ├── __init__.py
-│   ├── handlers/
-│   │   ├── __init__.py
-│   │   ├── start.py
-│   │   ├── search.py
-│   │   ├── playlist.py
-│   │   └── auth.py
-│   ├── keyboards/
-│   │   ├── __init__.py
-│   │   └── inline_keyboards.py
-│   └── utils/
-│       ├── __init__.py
-│       ├── helpers.py
-│       └── validators.py
-├── database/
-│   ├── __init__.py
-│   ├── models.py
-│   ├── connection.py
-│   └── queries.py
-├── services/
-│   ├── __init__.py
-│   ├── spotify_service.py
-│   ├── redis_service.py
-│   └── recommendation_engine.py
-├── config/
-│   ├── __init__.py
-│   └── settings.py
-├── logs/
-├── tests/
-│   ├── __init__.py
-│   ├── test_handlers.py
-│   └── test_services.py
-├── .env.example
-├── .gitignore
-├── requirements.txt
-├── schema.sql
-├── run.py
-├── README.md
-└── LICENSE
-```
-
-## 🔧 Configuration
-
-### Redis Cache Settings
-
-The bot uses Redis to cache frequently accessed data:
-- Spotify search results (TTL: 1 hour)
-- User session data (TTL: 24 hours)
-- Track metadata (TTL: 7 days)
-
-### Database Schema
-
-Main tables:
-- `users` - User information and Spotify tokens
-- `playlists` - User-created playlists
-- `tracks` - Cached track information
-- `user_preferences` - User music preferences
-
-## 🐳 Docker Deployment
-
-### Using Docker Compose
-
-```bash
-# Build and start services
-docker-compose up -d
-
-# View logs
-docker-compose logs -f bot
-
-# Stop services
-docker-compose down
-```
-
-### Docker Compose Configuration
-
-```yaml
-version: '3.8'
-
-services:
-  bot:
-    build: .
-    env_file: .env
-    depends_on:
-      - mysql
-      - redis
-    restart: unless-stopped
-
-  mysql:
-    image: mysql:8.0
-    environment:
-      MYSQL_DATABASE: telegram_music_bot
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
-    volumes:
-      - mysql_data:/var/lib/mysql
-    ports:
-      - "3306:3306"
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-
-volumes:
-  mysql_data:
-  redis_data:
-```
-
-## 🧪 Testing
-
-Run the test suite:
-
-```bash
-# Run all tests
-pytest
-
-# Run with coverage
-pytest --cov=bot --cov-report=html
-
-# Run specific test file
-pytest tests/test_handlers.py
-```
-
-## 🤝 Contributing
-
-Contributions are welcome! Please follow these steps:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-Please ensure your code follows PEP 8 style guidelines and includes appropriate tests.
-
-## 📝 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- [python-telegram-bot](https://github.com/python-telegram-bot/python-telegram-bot) - Telegram Bot API wrapper
-- [Spotipy](https://github.com/plamere/spotipy) - Spotify Web API wrapper
-- [MySQL](https://www.mysql.com/) - Database management
-- [Redis](https://redis.io/) - In-memory data structure store
-
-## 📧 Contact
-
-Mehdi Seyfie - [@mehdiseyfie](https://github.com/mehdiseyfie)
-
-Project Link: [https://github.com/mehdiseyfie/telegram-music-bot](https://github.com/mehdiseyfie/telegram-music-bot)
-
-## 🐛 Bug Reports & Feature Requests
-
-If you encounter any bugs or have feature requests, please [open an issue](https://github.com/mehdiseyfie/telegram-music-bot/issues) on GitHub.
-
----
-
-**⭐ If you find this project useful, please consider giving it a star!**
+MIT
