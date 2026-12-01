@@ -80,7 +80,7 @@ class TelegramConfiguration(BaseSettings):
     # Optional, e.g. "socks5://127.0.0.1:1080" where api.telegram.org is blocked.
     TELEGRAM_PROXY_URL: str = ""
 
-    BOT_USERNAME: str = "AR_MUSICLAND_BOT"
+    BOT_USERNAME: str = "Ai_playlistmaker_bot"
     # Only members of this channel may use the bot. Empty turns the check off.
     # The bot must be an administrator of the channel.
     CHANNEL_USERNAME: str = "@AR_MUSICLAND"

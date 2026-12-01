@@ -4,8 +4,8 @@ A Telegram bot that builds Spotify playlists from a genre, a mood, an artist or 
 song. Persian and English.
 
 - **Browse** genres and moods from the menu, or search songs and artists in inline
-  mode: `@AR_MUSICLAND_BOT shape of you`, `@AR_MUSICLAND_BOT artist: Ebi`,
-  `@AR_MUSICLAND_BOT genre: iranian` -- in any chat.
+  mode: `@Ai_playlistmaker_bot shape of you`, `@Ai_playlistmaker_bot artist: Ebi`,
+  `@Ai_playlistmaker_bot genre: iranian` -- in any chat.
 - **Pick a size** (50 or 100 tracks). The playlist is built in the background on the
   bot's own Spotify account, and the link replaces the "building..." message.
 - One build per user at a time, a per-user rate limit, and (optionally) only members
