@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from app.integrations.spotify.auth import SCOPES
+from cli import spotify_auth
 from cli.spotify_auth import (
     AuthorisationFailed,
     authorize_url,
@@ -79,3 +80,38 @@ async def test_an_answer_without_a_refresh_token_is_refused() -> None:
             await exchange_code(
                 http=http, client_id="cid", client_secret="s", code="abc", redirect_uri=REDIRECT
             )
+
+
+def _spotify_answering(monkeypatch: pytest.MonkeyPatch, handler) -> None:
+    real_client = httpx.AsyncClient
+
+    def client(**kwargs: object) -> httpx.AsyncClient:
+        kwargs.pop("proxy", None)
+        return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(spotify_auth.httpx, "AsyncClient", client)
+
+
+async def test_an_unreachable_spotify_is_a_plain_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("timed out", request=request)
+
+    _spotify_answering(monkeypatch, handler)
+
+    with pytest.raises(AuthorisationFailed, match=r"could not reach Spotify \(ConnectTimeout\)"):
+        await spotify_auth._exchange_and_identify("abc")
+
+
+async def test_the_token_survives_a_failed_account_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.spotify.com":
+            raise httpx.ReadTimeout("timed out", request=request)
+        return httpx.Response(
+            200, json={"access_token": "a", "expires_in": 3600, "refresh_token": "r"}
+        )
+
+    _spotify_answering(monkeypatch, handler)
+
+    token, me = await spotify_auth._exchange_and_identify("abc")
+
+    assert (token.refresh_token, me) == ("r", {})

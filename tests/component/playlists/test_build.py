@@ -17,13 +17,13 @@ from app.core.database import Database
 from app.core.database.base import column_values
 from app.core.jobs import JobRunner
 from app.i18n import Language, t
-from app.integrations.spotify import SpotifyRateLimited
+from app.integrations.spotify import Page, SpotifyRateLimited, Track
 from app.playlists.callbacks import BuildCB, ChooseSizeCB
 from app.playlists.jobs import BuildRequest, build_playlist
 from app.playlists.models import Playlist, PlaylistStatus
 from app.playlists.services import fail_stuck_playlists
 from tests.fakes import FakeSpotify, RecordingSession, callback_update, make_user
-from tests.fakes.spotify import ids, make_artist, track_page
+from tests.fakes.spotify import ids, make_artist, make_track, track_page
 from tests.helpers import button_data, create_user, playlists_of, tracks_of
 
 USER = make_user(user_id=40)
@@ -197,7 +197,10 @@ async def test_an_artist_playlist_is_named_after_the_artist(
 ) -> None:
     artist_id = "4Z8W4fKeB5YxbusRsdQVPb"
     spotify.add_artists(make_artist(artist_id, name="Radiohead"))
-    spotify.track_pages['artist:"Radiohead"'] = [track_page(ids("r", 5), has_next=False)]
+    # Credited to this Radiohead: tracks by namesakes are left out.
+    spotify.track_pages['artist:"Radiohead"'] = [
+        Page[Track](items=[make_track(i, artist_id=artist_id) for i in ids("r", 5)])
+    ]
 
     await press(
         dispatcher, bot, BuildCB(source=SourceType.ARTIST, value=artist_id, count=50).pack()

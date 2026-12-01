@@ -56,7 +56,8 @@ async def test_a_track_leads_with_itself_then_its_artist_and_genres(spotify: Fak
 
     # The seed leads and is not repeated; only the first two genres are searched.
     assert [t.id for t in selection.tracks] == ["seed", "x", "y", "z"]
-    assert spotify.searched_queries() == [
+    # Twice round: a query ends on an empty page, not on a missing `next`.
+    assert spotify.searched_queries() == 2 * [
         'artist:"Artist"',
         'genre:"indie rock"',
         'genre:"dream pop"',

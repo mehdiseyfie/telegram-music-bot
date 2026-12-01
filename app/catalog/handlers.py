@@ -6,9 +6,11 @@ Every path ends in the playlists domain's size picker (`ChooseSizeCB`).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import CommandObject, CommandStart
 from aiogram.types import CallbackQuery, InlineQuery, Message
 
@@ -40,6 +42,9 @@ logger = logging.getLogger(__name__)
 # Results differ per user (language; membership in Phase 6), so Telegram must
 # not hand one user's answer to another.
 INLINE_CACHE_SECONDS = 300
+# Telegram drops an inline answer that comes later than about ten seconds; give
+# up on Spotify before that, so the user at least sees the spinner stop.
+INLINE_SEARCH_SECONDS = 7
 MIN_SEARCH_LENGTH = 2
 
 
@@ -96,17 +101,33 @@ async def answer_inline_query(
 ) -> None:
     kind, term = parse_inline_query(inline_query.query)
     results: list = []
-    if kind is InlineKind.GENRE:
-        results = genre_results(user.language, term)
-    elif len(term) >= MIN_SEARCH_LENGTH:
-        if kind is InlineKind.ARTIST:
-            artists = await search_artists_for_inline(spotify=spotify, cache=cache, query=term)
-            results = [artist_result(user.language, artist) for artist in artists]
-        else:
-            tracks = await search_tracks_for_inline(spotify=spotify, cache=cache, query=term)
-            results = [track_result(user.language, track) for track in tracks]
+    cache_time = INLINE_CACHE_SECONDS
+    try:
+        async with asyncio.timeout(INLINE_SEARCH_SECONDS):
+            if kind is InlineKind.GENRE:
+                results = genre_results(user.language, term)
+            elif len(term) >= MIN_SEARCH_LENGTH:
+                if kind is InlineKind.ARTIST:
+                    artists = await search_artists_for_inline(
+                        spotify=spotify, cache=cache, query=term
+                    )
+                    results = [artist_result(user.language, artist) for artist in artists]
+                else:
+                    tracks = await search_tracks_for_inline(
+                        spotify=spotify, cache=cache, query=term
+                    )
+                    results = [track_result(user.language, track) for track in tracks]
+    except TimeoutError:
+        logger.info("inline search for %r took over %s s", term, INLINE_SEARCH_SECONDS)
+        results, cache_time = [], 0  # nothing to remember: the next keystroke tries again
 
-    await inline_query.answer(results, cache_time=INLINE_CACHE_SECONDS, is_personal=True)
+    try:
+        await inline_query.answer(results, cache_time=cache_time, is_personal=True)
+    except TelegramBadRequest as exc:
+        if "query is too old" not in exc.message:
+            raise
+        # The user typed on or closed the chat; there is no one left to answer.
+        logger.info("inline query %s expired before it was answered", inline_query.id)
 
 
 def create_router() -> Router:

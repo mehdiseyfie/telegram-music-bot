@@ -82,15 +82,25 @@ async def exchange_code(
 
 
 async def _exchange_and_identify(code: str) -> tuple[TokenResponse, dict]:
-    async with httpx.AsyncClient(timeout=15, proxy=settings.SPOTIFY_PROXY_URL or None) as http:
-        token = await exchange_code(
-            http=http,
-            client_id=settings.SPOTIFY_CLIENT_ID,
-            client_secret=settings.SPOTIFY_CLIENT_SECRET.get_secret_value(),
-            code=code,
-            redirect_uri=settings.SPOTIFY_REDIRECT_URI,
-        )
-        me = await http.get(ME_URL, headers={"Authorization": f"Bearer {token.access_token}"})
+    async with httpx.AsyncClient(timeout=30, proxy=settings.SPOTIFY_PROXY_URL or None) as http:
+        try:
+            token = await exchange_code(
+                http=http,
+                client_id=settings.SPOTIFY_CLIENT_ID,
+                client_secret=settings.SPOTIFY_CLIENT_SECRET.get_secret_value(),
+                code=code,
+                redirect_uri=settings.SPOTIFY_REDIRECT_URI,
+            )
+        except httpx.TransportError as exc:
+            raise AuthorisationFailed(
+                f"could not reach Spotify ({type(exc).__name__}). Check the connection, or set "
+                "SPOTIFY_PROXY_URL, and run the command again: a code works only once."
+            ) from exc
+        # Only names the account; the token is what matters, so never lose it over this.
+        try:
+            me = await http.get(ME_URL, headers={"Authorization": f"Bearer {token.access_token}"})
+        except httpx.TransportError:
+            return token, {}
         return token, (me.json() if me.status_code == 200 else {})
 
 

@@ -4,11 +4,18 @@ Development Mode leaves /search as the only way to discover tracks, capped at
 10 results per request, so a 100-track playlist is ten or more searches. They
 run one page at a time, round-robin over the queries, and stop as soon as
 there are enough distinct tracks.
+
+Spotify's paging metadata cannot be trusted here. Checked live on 2026-12-01:
+`artist:"Radiohead"` answers its first six pages with five tracks each, `next:
+null` and `total: 5`, then keeps going with full pages past offset 150. So a
+query ends only when a page comes back empty, or when a few pages in a row add
+nothing new.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.integrations.spotify import (
@@ -29,6 +36,19 @@ logger = logging.getLogger(__name__)
 SEARCH_MAX_OFFSET = 1000
 # How many of the seed artist's genres a track-based playlist searches.
 SEED_GENRES = 2
+# A query is dropped after this many pages in a row with no new track.
+BARREN_PAGES_LIMIT = 3
+
+
+@dataclass(frozen=True, slots=True)
+class SearchQuery:
+    text: str
+    # Keep only tracks credited to this artist: `artist:"Kensington"` also
+    # matches Isabella Kensington, Kensington Prairie and the like.
+    artist_id: str | None = None
+
+    def keeps(self, track: Track) -> bool:
+        return self.artist_id is None or any(a.id == self.artist_id for a in track.artists)
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +60,7 @@ class TrackSelection:
 
 
 async def search_tracks(
-    *, spotify: SpotifyClient, queries: list[str], target_count: int
+    *, spotify: SpotifyClient, queries: Sequence[str | SearchQuery], target_count: int
 ) -> list[Track]:
     """Up to `target_count` distinct tracks for `queries`.
 
@@ -50,25 +70,33 @@ async def search_tracks(
     """
     tracks: list[Track] = []
     seen: set[str] = set()
-    offsets = dict.fromkeys(queries, 0)  # the queries that may still have results
+    # The queries that may still have results: query -> (next offset, barren pages so far)
+    pending = {(q if isinstance(q, SearchQuery) else SearchQuery(q)): (0, 0) for q in queries}
 
-    while offsets and len(tracks) < target_count:
-        for query in list(offsets):
-            offset = offsets[query]
-            page = await spotify.search_tracks(query, limit=SEARCH_PAGE_LIMIT, offset=offset)
+    while pending and len(tracks) < target_count:
+        for query in list(pending):
+            offset, barren = pending[query]
+            page = await spotify.search_tracks(query.text, limit=SEARCH_PAGE_LIMIT, offset=offset)
+            added = 0
             for track in page.items:
-                if track.id not in seen:
-                    seen.add(track.id)
-                    tracks.append(track)
-                    if len(tracks) == target_count:
-                        return tracks
+                if track.id in seen or not query.keeps(track):
+                    continue
+                seen.add(track.id)
+                tracks.append(track)
+                added += 1
+                if len(tracks) == target_count:
+                    return tracks
 
             offset += SEARCH_PAGE_LIMIT
-            exhausted = not page.next or not page.items
-            if exhausted or offset + SEARCH_PAGE_LIMIT > SEARCH_MAX_OFFSET:
-                del offsets[query]
+            barren = 0 if added else barren + 1
+            if (
+                not page.items
+                or barren >= BARREN_PAGES_LIMIT
+                or offset + SEARCH_PAGE_LIMIT > SEARCH_MAX_OFFSET
+            ):
+                del pending[query]
             else:
-                offsets[query] = offset
+                pending[query] = (offset, barren)
     return tracks
 
 
@@ -104,9 +132,8 @@ async def find_tracks(
                 artist = await spotify.get_artist(source_value)
             except SpotifyNotFound:
                 raise UnknownChoiceError() from None
-            tracks = await search_tracks(
-                spotify=spotify, queries=[field_query("artist", artist.name)], target_count=count
-            )
+            query = SearchQuery(field_query("artist", artist.name), artist_id=artist.id)
+            tracks = await search_tracks(spotify=spotify, queries=[query], target_count=count)
             title = f"Inspired by {artist.name}"
 
         case SourceType.TRACK:
@@ -132,10 +159,10 @@ async def _tracks_like(
     except SpotifyNotFound:
         raise UnknownChoiceError() from None
 
-    queries: list[str] = []
+    queries: list[str | SearchQuery] = []
     if seed.artists:
         first_artist = seed.artists[0]
-        queries.append(field_query("artist", first_artist.name))
+        queries.append(SearchQuery(field_query("artist", first_artist.name), first_artist.id))
         try:
             genres = (await spotify.get_artist(first_artist.id)).genres
         except SpotifyNotFound:

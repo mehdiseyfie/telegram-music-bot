@@ -3,9 +3,15 @@ the real dispatcher, database and job runner, with FakeSpotify."""
 
 from __future__ import annotations
 
+import asyncio
+import logging
+
+import pytest
 from aiogram import Bot, Dispatcher
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.methods import AnswerInlineQuery, EditMessageText, SendMessage
 
+from app.catalog import handlers as catalog_handlers
 from app.catalog.callbacks import GenrePageCB
 from app.catalog.deeplinks import start_link
 from app.catalog.inline import SWITCH_TEXT, InlineKind
@@ -192,3 +198,43 @@ async def test_a_spotify_outage_still_answers_the_inline_query(
     [answer] = telegram.sent(AnswerInlineQuery)
     assert answer.results == []
     assert answer.cache_time == 5  # not cached for long: Spotify may be back soon
+
+
+async def test_a_slow_spotify_is_given_up_on_before_telegram_drops_the_query(
+    dispatcher: Dispatcher,
+    bot: Bot,
+    telegram: RecordingSession,
+    spotify: FakeSpotify,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(catalog_handlers, "INLINE_SEARCH_SECONDS", 0.05)
+    spotify.gate = asyncio.Event()  # every search hangs
+
+    await dispatcher.feed_update(bot, inline_update("shape of you", user=USER))
+
+    [answer] = telegram.sent(AnswerInlineQuery)
+    assert answer.results == []
+    assert answer.cache_time == 0  # the next keystroke asks Spotify again
+
+
+async def test_an_expired_inline_query_is_dropped_quietly(
+    dispatcher: Dispatcher,
+    bot: Bot,
+    telegram: RecordingSession,
+    spotify: FakeSpotify,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    spotify.track_pages["shape of you"] = [track_page([SPOTIFY_ID])]
+
+    def too_old(bot: Bot, method: AnswerInlineQuery) -> None:
+        raise TelegramBadRequest(
+            method=method,
+            message="Bad Request: query is too old and response timeout expired or query ID is invalid",
+        )
+
+    telegram.respond(AnswerInlineQuery, too_old)
+
+    await dispatcher.feed_update(bot, inline_update("shape of you", user=USER))
+
+    assert len(telegram.sent(AnswerInlineQuery)) == 1  # no second, doomed answer from on_error
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
