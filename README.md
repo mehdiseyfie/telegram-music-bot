@@ -29,6 +29,10 @@ make run                # long polling; Ctrl+C stops it
 
 `make help` lists every target; `python -m cli --help` every management command.
 
+`make up` creates the database and user from the `DB_*` values in `.env`, so the bot and
+the container agree. Variables exported in your shell win over `.env` for both, so if
+`make migrate` connects somewhere unexpected, check `env | grep -E '^(DB|CACHE)_'`.
+
 ### The secrets
 
 - **`TELEGRAM_BOT_TOKEN`**: from [@BotFather](https://t.me/botfather). For inline

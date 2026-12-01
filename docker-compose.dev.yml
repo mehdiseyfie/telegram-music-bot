@@ -1,20 +1,29 @@
 # Local infrastructure only. The bot itself runs on the host via `make run`,
 # so a restart is instant and a debugger attaches without extra plumbing.
 # Ports are bound to 127.0.0.1 so nothing is reachable from the network.
+#
+# The credentials come from .env, the same values the bot connects with. Postgres
+# reads them only when its volume is first created: after changing them, run
+# `make down` and `docker volume rm telegram-music-bot-dev_pgdata`.
+#
+# A project name of its own keeps these containers and this volume apart from
+# docker-compose.yml's (production), which would otherwise share them.
+name: telegram-music-bot-dev
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: music_bot
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-music_bot}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -23,8 +32,8 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     ports:
-      - "127.0.0.1:6379:6379"
-    command: redis-server --save 20 1 --loglevel warning --requirepass redis_password
+      - "127.0.0.1:${CACHE_PORT:-6379}:6379"
+    command: ["redis-server", "--save", "20", "1", "--loglevel", "warning", "--requirepass", "${CACHE_PASSWORD:-redis_password}"]
 
 volumes:
   pgdata:
