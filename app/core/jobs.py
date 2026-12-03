@@ -4,7 +4,7 @@ A playlist build takes ten or more Spotify searches. The handler records the
 request, answers "building..." and submits the build here; the user's next
 tap is handled while it runs.
 
-In-process on purpose (decision D4 in MIGRATION_PLAN.md): one bot process is
+In-process on purpose (decision D4 in docs/MIGRATION_PLAN.md): one bot process is
 enough, and a job here is just a coroutine. Job functions take everything they
 need as keyword arguments -- ids, not ORM objects or updates -- so moving to a
 queue (arq, taskiq) later changes this runner, not the jobs.

@@ -120,7 +120,7 @@ async def _fail(
     orphan: str | None = None,
 ) -> None:
     if orphan is not None:
-        # Unfollowing it is unverified in Development Mode (REVIEW.md #11), so
+        # Unfollowing it is unverified in Development Mode (docs/REVIEW.md #11), so
         # leave a trail for removing it by hand instead.
         logger.error(
             "playlist %s failed after Spotify playlist %s was created", request.playlist_id, orphan

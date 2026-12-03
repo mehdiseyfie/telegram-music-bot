@@ -3,7 +3,7 @@
 Outer middleware on `update`, right after `context` and before `user`: a flood
 never reaches the database, Spotify or a handler. A dropped update is simply
 not handled -- the legacy limiter "blocked" by returning False, which
-python-telegram-bot ignored (REVIEW.md #6).
+python-telegram-bot ignored (docs/REVIEW.md #6).
 
 Inline queries have their own, larger budget: Telegram sends one as the user
 types, so a single search can be several updates.

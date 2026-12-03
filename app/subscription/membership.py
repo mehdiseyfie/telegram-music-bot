@@ -1,12 +1,12 @@
 """Is this user a member of the bot's channel?
 
-`getChatMember` on every update was the legacy bot's approach (REVIEW.md #18):
+`getChatMember` on every update was the legacy bot's approach (docs/REVIEW.md #18):
 slow, and fail-closed, so one Telegram hiccup locked everybody out. Here:
 
 - answers are cached: a member for 10 minutes, a non-member for 30 seconds
   (they are about to join, and should not wait long to be let in);
 - if Telegram cannot answer, the last answer seen in the past day stands,
-  and with none, the user is let through (decision D2 in MIGRATION_PLAN.md);
+  and with none, the user is let through (decision D2 in docs/MIGRATION_PLAN.md);
 - a cache failure only costs a Telegram call.
 
 The bot must be an administrator of the channel for `getChatMember` to work

@@ -47,7 +47,7 @@ async def test_repeated_contact_never_duplicates_the_user(
 async def test_any_entry_path_registers_the_user(
     dispatcher: Dispatcher, bot: Bot, database: Database
 ) -> None:
-    """A button press can be someone's first update (REVIEW.md #15)."""
+    """A button press can be someone's first update (docs/REVIEW.md #15)."""
     await dispatcher.feed_update(bot, callback_update("m:home", user=make_user(user_id=12)))
 
     assert len(await users_with_telegram_id(database, 12)) == 1

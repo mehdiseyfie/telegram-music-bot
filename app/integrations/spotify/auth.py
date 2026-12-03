@@ -1,7 +1,7 @@
 """The bot's own Spotify login: a stored refresh token, exchanged for short-lived
 access tokens as needed.
 
-The bot creates every playlist on one Spotify account of its own (REVIEW.md #1),
+The bot creates every playlist on one Spotify account of its own (docs/REVIEW.md #1),
 so there is exactly one token for the whole process. Concurrent requests that
 find it expired share a single refresh -- the lock -- instead of each hitting
 the accounts service.

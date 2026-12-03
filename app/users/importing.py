@@ -8,7 +8,7 @@ PostgreSQL are left alone, so the import can be run again safely -- for
 instance once more right before the cutover.
 
 Playlists are not imported: the legacy rows store a URL in place of the
-Spotify id and have no source (REVIEW.md #26), and the playlists themselves
+Spotify id and have no source (docs/REVIEW.md #26), and the playlists themselves
 stay on the bot's Spotify account either way.
 """
 

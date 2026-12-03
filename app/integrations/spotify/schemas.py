@@ -2,7 +2,7 @@
 
 `extra="ignore"` and generous defaults on purpose: Spotify adds fields freely,
 and Development Mode leaves some out (an artist's `followers` and `images`
-among them, which crashed the legacy inline search -- REVIEW.md #16). A field
+among them, which crashed the legacy inline search -- docs/REVIEW.md #16). A field
 the bot does not strictly need is optional here.
 """
 

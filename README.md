@@ -118,8 +118,8 @@ the Bot API calls it makes, with Spotify replaced by an in-memory fake.
 ## History
 
 The bot was rewritten from a python-telegram-bot / MySQL code base in late 2026.
-[REVIEW.md](./REVIEW.md) is the review of the old code, and
-[MIGRATION_PLAN.md](./MIGRATION_PLAN.md) how each finding was resolved.
+[docs/REVIEW.md](./docs/REVIEW.md) is the review of the old code, and
+[docs/MIGRATION_PLAN.md](./docs/MIGRATION_PLAN.md) how each finding was resolved.
 
 ## License
 

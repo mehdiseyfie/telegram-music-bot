@@ -2,7 +2,7 @@
 
 Every update from a person carries a `user: UserContext` into its handler
 (id, Telegram id, language), so no handler looks a user up itself and no entry
-path can forget to create the row (REVIEW.md #15).
+path can forget to create the row (docs/REVIEW.md #15).
 """
 
 from __future__ import annotations

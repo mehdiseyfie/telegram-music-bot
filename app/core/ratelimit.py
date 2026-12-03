@@ -4,7 +4,7 @@ Each user has a sorted set of their recent requests, scored by time. One Lua
 script drops what fell out of the window, counts what is left, and records
 the new request only if it is allowed -- atomically, so concurrent updates
 cannot both slip under the limit. That fixes the legacy limiter's three bugs
-(REVIEW.md #6 and its finding): requests in the same second no longer merge
+(docs/REVIEW.md #6 and its finding): requests in the same second no longer merge
 into one member, `limit` really means `limit` (not `limit + 1`), and blocked
 requests are not recorded, so a user who keeps tapping is let back in once
 the window has moved on.

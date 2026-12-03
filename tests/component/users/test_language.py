@@ -63,7 +63,7 @@ async def test_the_choice_is_not_undone_by_a_stale_cache(
     telegram: RecordingSession,
     cache: MockCacheBackend,
 ) -> None:
-    """REVIEW.md #5: the legacy bot kept serving the old language from redis."""
+    """docs/REVIEW.md #5: the legacy bot kept serving the old language from redis."""
     await dispatcher.feed_update(bot, message_update("/menu", user=ALICE, update_id=1))
     assert (await get_cached_user(cache, 20)).language is Language.EN  # type: ignore[union-attr]
 
@@ -88,7 +88,7 @@ async def test_the_choice_survives_an_empty_cache(
 async def test_an_unsupported_language_is_ignored(
     dispatcher: Dispatcher, bot: Bot, database: Database
 ) -> None:
-    """Hand-crafted callback data (REVIEW.md #27) never reaches the database."""
+    """Hand-crafted callback data (docs/REVIEW.md #27) never reaches the database."""
     await dispatcher.feed_update(bot, callback_update("lang:de", user=ALICE))
 
     [row] = await users_with_telegram_id(database, 20)

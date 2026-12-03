@@ -3,7 +3,7 @@
 Outer middleware on `update`, after `user` (the prompt is shown in the user's
 language). A non-member's update is not handled; they get the join prompt
 instead, and every button press is answered exactly once (the legacy bot
-answered twice and Telegram rejected the second, REVIEW.md #18).
+answered twice and Telegram rejected the second, docs/REVIEW.md #18).
 
 Registered only when `CHANNEL_USERNAME` is set.
 """

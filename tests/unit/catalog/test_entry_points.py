@@ -89,7 +89,7 @@ def test_inline_queries_are_parsed(query: str, expected: tuple[InlineKind, str])
 
 @pytest.mark.parametrize("kind", list(InlineKind))
 def test_every_search_button_is_understood_by_the_parser(kind: InlineKind) -> None:
-    """The legacy bot's button and handler disagreed on the prefix (REVIEW.md #16)."""
+    """The legacy bot's button and handler disagreed on the prefix (docs/REVIEW.md #16)."""
     assert parse_inline_query(SWITCH_TEXT[kind] + "abba")[0] is kind
 
 

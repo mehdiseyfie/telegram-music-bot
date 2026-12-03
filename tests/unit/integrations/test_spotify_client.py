@@ -329,7 +329,7 @@ async def test_search_sends_the_query_and_drops_unusable_items(
 async def test_an_artist_without_followers_or_images_still_parses(
     client: HttpxSpotifyClient, server: FakeSpotifyServer
 ) -> None:
-    """REVIEW.md #16: the legacy inline `art:` search crashed on these."""
+    """docs/REVIEW.md #16: the legacy inline `art:` search crashed on these."""
     server.script(
         "GET",
         "search",

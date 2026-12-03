@@ -4,14 +4,14 @@
 > which was replaced by a rewrite on aiogram 3 and PostgreSQL and then deleted. Every
 > item below is resolved there; [MIGRATION_PLAN.md](MIGRATION_PLAN.md) section 5 maps
 > each one to the phase that resolved it, and each phase records what was done. The
-> file links below point at code that no longer exists; `git checkout ae69a42` is the
-> last commit that still has it.
+> file links below are relative to the repository root as it was at `ae69a42`, the
+> last commit with that code (`git checkout ae69a42`); they do not resolve from here.
 
 **Summary**
 - The core feature doesn't work as written. Playlist creation logs in as the app rather than as a Spotify user, which can't create playlists. It also depends on Spotify's recommendations and audio-features endpoints, which Spotify has restricted for many apps. The logs back this up: there are many `invalid_client` errors and failed playlist creations.
 - The "microservices" exist only as folders. There are no Dockerfiles, `spotify_service` and `database_service` don't serve HTTP, and the bot imports them directly. The gateway, nginx and docker-compose setup therefore point at endpoints that don't exist.
 - The data layer has a database connection leak that can stall the bot after about 20 users. It also has caching bugs: the logs show `cannot reuse already awaited coroutine`, and users' language choices get lost.
-- There are no hard-coded tokens in the source code. However, a Spotify token cache file (`.cache`), the error logs (which contain Telegram user IDs) and `logstash_queue.db` are committed. Database passwords are printed to the console.
+- **Correction (2026-12-03):** this review missed a Telegram bot token hard-coded in `newtest.py`. That token was revoked, and `newtest.py`, `.cache`, `logs/` and `.pytest_cache/` were removed from the git history. What follows is the original finding: a Spotify token cache file (`.cache`), the error logs (which contain Telegram user IDs) and `logstash_queue.db` are committed. Database passwords are printed to the console.
 - All four test modules fail at import. I couldn't run pytest because it isn't installed in this environment.
 
 | ID | Severity | Category | File:Line | Problem | Suggested fix | Effort | Status |

@@ -2,7 +2,7 @@
 
 `value` is a genre slug, a mood, or a Spotify id. The pattern keeps it to what
 those can contain -- in particular no `:`, aiogram's separator -- so a
-hand-crafted button is rejected before any handler runs (REVIEW.md #27).
+hand-crafted button is rejected before any handler runs (docs/REVIEW.md #27).
 """
 
 from __future__ import annotations

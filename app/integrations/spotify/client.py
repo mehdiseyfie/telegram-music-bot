@@ -6,10 +6,10 @@ handed out through the dispatcher (`dp["spotify"]`), and tests put
 `tests/fakes/spotify.FakeSpotify` in its place.
 
 Only the endpoints the bot needs, and only ones Development Mode still allows
-(REVIEW.md #2): search, one track, one artist, create a playlist on the bot's
+(docs/REVIEW.md #2): search, one track, one artist, create a playlist on the bot's
 account, add items to it.
 
-Failure policy (the lesson of REVIEW.md #19):
+Failure policy (the lesson of docs/REVIEW.md #19):
 - 401: the access token expired early or was revoked -- refresh once, retry once.
 - 429: wait out a short `Retry-After` once; a longer one is the caller's
   problem (`SpotifyRateLimited`), not a reason to stall the update.

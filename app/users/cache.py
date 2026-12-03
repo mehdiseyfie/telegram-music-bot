@@ -4,7 +4,7 @@ The `user` middleware reads `user:{telegram_id}`; on a miss it registers the
 user and stores the snapshot for `USER_CACHE_TTL` seconds. Anything that
 changes a cached field must call `forget_user` **after its transaction has
 committed** -- forgetting first lets a concurrent update re-cache the old row
-(the legacy bot lost language choices exactly that way, REVIEW.md #5).
+(the legacy bot lost language choices exactly that way, docs/REVIEW.md #5).
 
 The cache is an optimisation, never the source of truth: every helper here
 treats a cache failure as a miss and logs it, so a redis outage makes the bot

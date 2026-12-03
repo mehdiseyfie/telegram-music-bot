@@ -91,7 +91,7 @@ async def test_a_non_member_is_asked_to_join(
 async def test_a_non_members_button_press_is_answered_exactly_once(
     gated: Dispatcher, bot: Bot, telegram: RecordingSession, channel: Channel
 ) -> None:
-    """REVIEW.md #18: the legacy bot answered twice and Telegram rejected the second."""
+    """docs/REVIEW.md #18: the legacy bot answered twice and Telegram rejected the second."""
     await gated.feed_update(bot, callback_update("m:genres", user=USER))
 
     assert len(telegram.sent(AnswerCallbackQuery)) == 1

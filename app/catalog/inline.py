@@ -3,7 +3,7 @@
 `@bot shape of you` searches songs; `@bot artist: adele` artists;
 `@bot genre: rock` the bot's genres. A missing prefix means songs, and the
 legacy bot's prefixes (`son:`, `trk:`, `art:`) still work: people type what
-they are used to (REVIEW.md #16 -- its own instructions said `trk:` while it
+they are used to (docs/REVIEW.md #16 -- its own instructions said `trk:` while it
 only understood `son:`).
 """
 
