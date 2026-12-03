@@ -4,7 +4,7 @@
 > which was replaced by a rewrite on aiogram 3 and PostgreSQL and then deleted. Every
 > item below is resolved there; [MIGRATION_PLAN.md](MIGRATION_PLAN.md) section 5 maps
 > each one to the phase that resolved it, and each phase records what was done. The
-> file links below point at code that no longer exists; `git checkout 826adfb` is the
+> file links below point at code that no longer exists; `git checkout ae69a42` is the
 > last commit that still has it.
 
 **Summary**

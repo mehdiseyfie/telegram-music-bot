@@ -512,7 +512,7 @@ Each phase is one PR, and ends with `make checks` and `make test` green.
   - `nginx.conf`, `logstash.conf`, `requirements*.txt`, `scripts/spotify_auth.py`.
   - The ruff excludes and the `test-legacy` target that existed for them.
 - **New `README.md` and `STYLEGUIDE.md`.** `REVIEW.md` is marked closed, pointing here and at
-  `826adfb`, the last commit with the legacy code. `.env.example` is rewritten for the new bot.
+  `ae69a42`, the last commit with the legacy code. `.env.example` is rewritten for the new bot.
 - Checks: `make checks` is green and the full suite passes 293 tests.
 
 **Deviations from the steps below:**
