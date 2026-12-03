@@ -62,3 +62,34 @@ def test_secrets_do_not_leak_into_repr() -> None:
     settings = make_settings(TELEGRAM_BOT_TOKEN=SecretStr("1:very-secret"))
 
     assert "very-secret" not in repr(settings)
+
+
+def test_a_clone_is_tied_to_no_bot_and_no_channel() -> None:
+    """Defaults name nobody's bot or channel: someone running a copy of this
+    repo must not end up sending their users to another bot or channel."""
+    settings = make_settings()
+
+    assert settings.BOT_USERNAME == ""
+    assert settings.CHANNEL_USERNAME == ""
+    assert settings.CHANNEL_INVITE_LINK == ""
+
+
+def test_a_public_channels_invite_link_is_derived() -> None:
+    settings = make_settings(CHANNEL_USERNAME="@some_channel")
+
+    assert settings.CHANNEL_INVITE_LINK == "https://t.me/some_channel"
+
+
+def test_an_explicit_invite_link_wins() -> None:
+    settings = make_settings(
+        CHANNEL_USERNAME="@some_channel", CHANNEL_INVITE_LINK="https://t.me/+private"
+    )
+
+    assert settings.CHANNEL_INVITE_LINK == "https://t.me/+private"
+
+
+def test_a_private_channel_gets_no_derived_link() -> None:
+    """A numeric id has no public address; `run_polling` requires the link then."""
+    settings = make_settings(CHANNEL_USERNAME="-1001234567890")
+
+    assert settings.CHANNEL_INVITE_LINK == ""

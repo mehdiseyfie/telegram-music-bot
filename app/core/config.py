@@ -80,15 +80,26 @@ class TelegramConfiguration(BaseSettings):
     # Optional, e.g. "socks5://127.0.0.1:1080" where api.telegram.org is blocked.
     TELEGRAM_PROXY_URL: str = ""
 
-    BOT_USERNAME: str = "Ai_playlistmaker_bot"
-    # Only members of this channel may use the bot. Empty turns the check off.
-    # The bot must be an administrator of the channel.
-    CHANNEL_USERNAME: str = "@AR_MUSICLAND"
-    CHANNEL_INVITE_LINK: str = "https://t.me/AR_MUSICLAND"
+    # Left empty, the bot asks Telegram for it at startup (`resolve_bot_username` in
+    # app/bot.py). When set, it must name the bot the token belongs to.
+    BOT_USERNAME: str = ""
+    # Only members of this channel may use the bot: "@name", or the numeric id of a
+    # private channel. Empty turns the check off. The bot must be an administrator
+    # of the channel.
+    CHANNEL_USERNAME: str = ""
+    # Where the "join" button leads. Derived from a public "@name" channel when
+    # empty; a private channel needs its invite link here.
+    CHANNEL_INVITE_LINK: str = ""
 
     # Updates are handled as concurrent tasks; this caps how many run at once so
     # they cannot queue up behind an exhausted database pool.
     UPDATE_CONCURRENCY_LIMIT: int = 20
+
+    @model_validator(mode="after")
+    def _derive_invite_link(self) -> TelegramConfiguration:
+        if not self.CHANNEL_INVITE_LINK and self.CHANNEL_USERNAME.startswith("@"):
+            self.CHANNEL_INVITE_LINK = f"https://t.me/{self.CHANNEL_USERNAME.removeprefix('@')}"
+        return self
 
 
 class SpotifyConfiguration(BaseSettings):

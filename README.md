@@ -45,9 +45,12 @@ the container agree. Variables exported in your shell win over `.env` for both, 
   of its own. Run `python -m cli spotify-auth`, log in as that account (while the app
   is in Development Mode it needs Premium), and paste back the address your browser
   lands on. Run it again if the bot logs that the refresh token was rejected.
-- **`CHANNEL_USERNAME`**: users must be members of this channel. Make the bot an
-  **administrator** of it, or every check fails and everyone is let in (the log says
-  so). Leave it empty to turn the check off.
+- **`CHANNEL_USERNAME`** (optional): users must be members of this channel. Make the
+  bot an **administrator** of it, or every check fails and everyone is let in (the log
+  says so). Empty, the default, turns the check off. For a public `@name` channel the
+  join link is derived; a private channel (numeric id) also needs `CHANNEL_INVITE_LINK`.
+- **`BOT_USERNAME`** (optional): the bot reads its own username from Telegram at
+  startup. If you set it, it must match the token, or the bot refuses to start.
 
 Telegram and Spotify are unreachable from some networks; `TELEGRAM_PROXY_URL` and
 `SPOTIFY_PROXY_URL` take e.g. `socks5://127.0.0.1:1080`.

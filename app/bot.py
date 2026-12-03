@@ -26,7 +26,7 @@ from aiogram.enums import ParseMode
 
 from app.catalog import handlers as catalog_handlers
 from app.core.cache import CacheBackend, RedisBackend, create_redis
-from app.core.config import settings
+from app.core.config import ConfigurationError, settings
 from app.core.database import Database, create_database
 from app.core.heartbeat import beat_forever
 from app.core.jobs import JobRunner
@@ -67,6 +67,25 @@ def create_bot(session: BaseSession | None = None) -> Bot:
         session=session,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
+
+
+async def resolve_bot_username(bot: Bot) -> str:
+    """The bot's username, as Telegram knows it.
+
+    Links and texts name the bot, and a username copied from someone else's
+    `.env` would send users to their bot, so a configured `BOT_USERNAME` must
+    match the token. This is also the first call made with the token: a revoked
+    or mistyped one stops the bot here, before anything else starts.
+    """
+    me = await bot.get_me()
+    if not me.username:
+        raise ConfigurationError("Telegram returned no username for this bot token")
+    configured = settings.BOT_USERNAME.removeprefix("@")
+    if configured and configured.lower() != me.username.lower():
+        raise ConfigurationError(
+            f"BOT_USERNAME is @{configured}, but the token belongs to @{me.username}"
+        )
+    return me.username
 
 
 def create_dispatcher(
@@ -135,9 +154,16 @@ async def run_polling() -> None:
     background jobs first (they still use the bot, Spotify and the database)."""
     initialize_logging()
 
+    if settings.CHANNEL_USERNAME:
+        # A public "@name" channel has it derived; a private one must set it.
+        settings.require("CHANNEL_INVITE_LINK")
+
     async with AsyncExitStack() as stack:
         bot = create_bot()
         stack.push_async_callback(bot.session.close)
+        # Set once, before any update is handled; nothing reads it earlier.
+        settings.BOT_USERNAME = await resolve_bot_username(bot)
+        logger.info("running as @%s", settings.BOT_USERNAME)
         spotify = create_spotify_client()
         stack.push_async_callback(spotify.close)
         database = create_database()

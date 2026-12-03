@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import pytest
 from aiogram.enums import ParseMode
+from aiogram.types import User
 from typer.testing import CliRunner
 
-from app.bot import create_bot, create_dispatcher
+from app.bot import create_bot, create_dispatcher, resolve_bot_username
 from app.core.config import ConfigurationError, settings
 from app.core.database import Database
 from app.core.jobs import JobRunner
@@ -76,3 +77,38 @@ def test_app_error_carries_a_key_and_params() -> None:
     assert InFlight().key == "playlists.in_flight"
     assert AppError("errors.rate_limited", retry_in=30).params == {"retry_in": 30}
     assert AppError().key == "errors.generic"
+
+
+class _TelegramSays:
+    """A bot whose `getMe` names `username`; nothing else is called."""
+
+    def __init__(self, username: str | None) -> None:
+        self.username = username
+
+    async def get_me(self) -> User:
+        return User(id=42, is_bot=True, first_name="Bot", username=self.username)
+
+
+async def test_bot_username_comes_from_telegram_when_unset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "BOT_USERNAME", "")
+
+    assert await resolve_bot_username(_TelegramSays("real_bot")) == "real_bot"  # type: ignore[arg-type]
+
+
+async def test_a_configured_bot_username_may_differ_in_case_and_at_sign(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "BOT_USERNAME", "@Real_Bot")
+
+    assert await resolve_bot_username(_TelegramSays("real_bot")) == "real_bot"  # type: ignore[arg-type]
+
+
+async def test_a_bot_username_for_another_bot_stops_the_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "BOT_USERNAME", "someone_elses_bot")
+
+    with pytest.raises(ConfigurationError, match="token belongs to @real_bot"):
+        await resolve_bot_username(_TelegramSays("real_bot"))  # type: ignore[arg-type]
