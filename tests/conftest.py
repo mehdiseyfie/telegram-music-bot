@@ -29,10 +29,18 @@ os.environ.setdefault("ENV_FILE", str(Path(__file__).parent / ".test.env"))
 
 # Everything below is imported after ENV_FILE is set, on purpose.
 from app.bot import create_bot, create_dispatcher
+from app.catalog.similarity import SimilaritySources
 from app.core.config import MODEL_MODULES, settings
 from app.core.database import Database, SQLBase
 from app.core.jobs import JobRunner
-from tests.fakes import FakeRateLimiter, FakeSpotify, MockCacheBackend, RecordingSession
+from tests.fakes import (
+    FakeDeezer,
+    FakeRateLimiter,
+    FakeReccoBeats,
+    FakeSpotify,
+    MockCacheBackend,
+    RecordingSession,
+)
 
 for _module_path in MODEL_MODULES:
     importlib.import_module(_module_path)
@@ -78,6 +86,23 @@ def spotify() -> FakeSpotify:
     return FakeSpotify()
 
 
+@pytest.fixture
+def deezer() -> FakeDeezer:
+    return FakeDeezer()
+
+
+@pytest.fixture
+def reccobeats() -> FakeReccoBeats:
+    return FakeReccoBeats()
+
+
+@pytest.fixture
+def similarity(
+    deezer: FakeDeezer, reccobeats: FakeReccoBeats, cache: MockCacheBackend
+) -> SimilaritySources:
+    return SimilaritySources(deezer=deezer, reccobeats=reccobeats, cache=cache)
+
+
 @pytest_asyncio.fixture
 async def jobs() -> AsyncIterator[JobRunner]:
     """The real runner. `await jobs.wait_idle()` lets a test see a job's outcome."""
@@ -102,6 +127,7 @@ def make_dispatcher(
     database: Database,
     cache: MockCacheBackend,
     spotify: FakeSpotify,
+    similarity: SimilaritySources,
     jobs: JobRunner,
     rate_limiter: FakeRateLimiter,
 ) -> Callable[..., Dispatcher]:
@@ -113,6 +139,7 @@ def make_dispatcher(
             database=database,
             cache=cache,
             spotify=spotify,
+            similarity=similarity,
             jobs=jobs,
             rate_limiter=rate_limiter,
             channel=channel,

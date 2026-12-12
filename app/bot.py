@@ -4,7 +4,7 @@ This is the only module that knows the full router and middleware map. Domain
 handler modules export a `create_router()` factory and never include each
 other's routers, so the shape of the bot is readable in one place.
 
-The process-wide dependencies -- `database`, `cache`, `spotify` and `jobs` -- are created once in `run_polling` and stored on the dispatcher.
+The process-wide dependencies -- `database`, `cache`, `spotify`, `similarity` and `jobs` -- are created once in `run_polling` and stored on the dispatcher.
 aiogram passes them to every handler and middleware that names them as a
 keyword argument, the way FastAPI passes `Depends(...)` values; tests put fakes
 in the same slots.
@@ -25,6 +25,7 @@ from aiogram.client.session.base import BaseSession
 from aiogram.enums import ParseMode
 
 from app.catalog import handlers as catalog_handlers
+from app.catalog.similarity import SimilaritySources
 from app.core.cache import CacheBackend, RedisBackend, create_redis
 from app.core.config import ConfigurationError, settings
 from app.core.database import Database, create_database
@@ -33,6 +34,8 @@ from app.core.jobs import JobRunner
 from app.core.logger import initialize_logging
 from app.core.ratelimit import RateLimiter, RedisRateLimiter
 from app.errors import on_error
+from app.integrations.deezer import create_deezer_client
+from app.integrations.reccobeats import create_reccobeats_client
 from app.integrations.spotify import SpotifyClient, create_spotify_client
 from app.menu import fallback as menu_fallback
 from app.menu import handlers as menu_handlers
@@ -93,6 +96,7 @@ def create_dispatcher(
     database: Database,
     cache: CacheBackend,
     spotify: SpotifyClient,
+    similarity: SimilaritySources,
     jobs: JobRunner,
     rate_limiter: RateLimiter,
     channel: str | None,
@@ -102,6 +106,7 @@ def create_dispatcher(
     dispatcher["database"] = database
     dispatcher["cache"] = cache
     dispatcher["spotify"] = spotify
+    dispatcher["similarity"] = similarity
     dispatcher["jobs"] = jobs
     dispatcher["channel"] = channel
 
@@ -174,6 +179,12 @@ async def run_polling() -> None:
         stack.push_async_callback(redis.aclose)
         cache = RedisBackend(redis)
         rate_limiter = RedisRateLimiter(redis)
+        similarity = SimilaritySources(
+            deezer=create_deezer_client(cache),
+            reccobeats=create_reccobeats_client(cache),
+            cache=cache,
+        )
+        stack.push_async_callback(similarity.close)
 
         # Jobs live in this process, so nothing from a previous run is still
         # building: release every playlist it left in flight.
@@ -195,6 +206,7 @@ async def run_polling() -> None:
             database=database,
             cache=cache,
             spotify=spotify,
+            similarity=similarity,
             jobs=jobs,
             rate_limiter=rate_limiter,
             channel=settings.CHANNEL_USERNAME or None,

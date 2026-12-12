@@ -1,5 +1,7 @@
 from .cache import MockCacheBackend
+from .deezer import FakeDeezer
 from .ratelimit import FakeRateLimiter
+from .reccobeats import FakeReccoBeats
 from .spotify import FakeSpotify
 from .telegram import (
     RecordingSession,
@@ -10,7 +12,9 @@ from .telegram import (
 )
 
 __all__ = [
+    "FakeDeezer",
     "FakeRateLimiter",
+    "FakeReccoBeats",
     "FakeSpotify",
     "MockCacheBackend",
     "RecordingSession",

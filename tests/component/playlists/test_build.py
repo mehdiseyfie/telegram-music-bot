@@ -12,6 +12,7 @@ import sqlalchemy as sa
 from aiogram import Bot, Dispatcher
 from aiogram.methods import AnswerCallbackQuery, EditMessageText
 
+from app.catalog.similarity import SimilaritySources
 from app.catalog.sources import SourceType
 from app.core.database import Database
 from app.core.database.base import column_values
@@ -22,7 +23,15 @@ from app.playlists.callbacks import BuildCB, ChooseSizeCB
 from app.playlists.jobs import BuildRequest, build_playlist
 from app.playlists.models import Playlist, PlaylistStatus
 from app.playlists.services import fail_stuck_playlists
-from tests.fakes import FakeSpotify, RecordingSession, callback_update, make_user
+from tests.fakes import (
+    FakeDeezer,
+    FakeReccoBeats,
+    FakeSpotify,
+    RecordingSession,
+    callback_update,
+    make_user,
+)
+from tests.fakes.reccobeats import sound
 from tests.fakes.spotify import ids, make_artist, make_track, track_page
 from tests.helpers import button_data, create_user, playlists_of, tracks_of
 
@@ -211,6 +220,53 @@ async def test_an_artist_playlist_is_named_after_the_artist(
     assert (playlist.status, playlist.title) == ("ready", "Inspired by Radiohead")
 
 
+async def test_a_track_playlist_holds_similar_music_and_says_when_it_is_short(
+    dispatcher: Dispatcher,
+    bot: Bot,
+    telegram: RecordingSession,
+    database: Database,
+    jobs: JobRunner,
+    spotify: FakeSpotify,
+    deezer: FakeDeezer,
+    reccobeats: FakeReccoBeats,
+) -> None:
+    seed_id = "2vvlzVEXmB6n1f21GSHcEa"
+    seed = make_track(
+        seed_id,
+        name="The City Holds My Heart",
+        artist="Ghostly Kisses",
+        artist_id="gk",
+        isrc="TCADW1803123",
+    )
+    spotify.add_tracks(seed)
+    spotify.track_pages['artist:"Ghostly Kisses"'] = [Page[Track](items=[seed])]
+    deezer.add_artist(1, "Ghostly Kisses", titles=["The City Holds My Heart"], related=[2])
+    deezer.add_artist(2, "SYML", titles=["Where's My Love", "Mr. Sandman"])
+    deezer.add_isrc("TCADW1803123", 1)
+    spotify.track_pages['artist:"SYML"'] = [
+        Page[Track](
+            items=[
+                make_track(f"syml{i}", name=name, artist="SYML", artist_id="syml")
+                for i, name in enumerate(["Where's My Love", "Mr. Sandman", "Clean Eyes"])
+            ]
+        )
+    ]
+
+    # Dreamy and slow, both of them: the sound is what vouches for SYML.
+    for track_id in [seed_id, "syml0", "syml1", "syml2"]:
+        reccobeats.features[track_id] = sound(0.3, 0.2, acousticness=0.8, tempo=90)
+
+    await press(dispatcher, bot, BuildCB(source=SourceType.TRACK, value=seed_id, count=50).pack())
+    await jobs.wait_idle()
+
+    [playlist] = await playlists_of(database, 40)
+    assert (playlist.status, playlist.title) == ("ready", "Inspired by The City Holds My Heart")
+    tracks = await tracks_of(database, playlist)
+    assert [t.spotify_track_id for t in tracks] == [seed_id, "syml0", "syml1", "syml2"]
+    ready = telegram.sent(EditMessageText)[-1]
+    assert t("playlists.fewer_tracks", Language.EN, found=4, requested=50) in ready.text
+
+
 @pytest.mark.parametrize(
     "data",
     [
@@ -247,7 +303,11 @@ async def test_unknown_choices_are_refused_before_anything_is_recorded(
 
 
 async def test_running_a_build_twice_builds_once(
-    database: Database, spotify: FakeSpotify, bot: Bot, rock: FakeSpotify
+    database: Database,
+    spotify: FakeSpotify,
+    similarity: SimilaritySources,
+    bot: Bot,
+    rock: FakeSpotify,
 ) -> None:
     user = await create_user(database, telegram_id=41)
     async with database.begin() as session:
@@ -259,8 +319,12 @@ async def test_running_a_build_twice_builds_once(
     assert playlist is not None
     request = BuildRequest(playlist_id=playlist.id, chat_id=41, message_id=1, language=Language.EN)
 
-    await build_playlist(database=database, spotify=spotify, bot=bot, request=request)
-    await build_playlist(database=database, spotify=spotify, bot=bot, request=request)
+    await build_playlist(
+        database=database, spotify=spotify, similarity=similarity, bot=bot, request=request
+    )
+    await build_playlist(
+        database=database, spotify=spotify, similarity=similarity, bot=bot, request=request
+    )
 
     assert len(spotify.playlists) == 1
 

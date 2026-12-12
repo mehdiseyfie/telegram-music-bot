@@ -110,6 +110,21 @@ class SpotifyConfiguration(BaseSettings):
     # Refresh token of the bot's own Spotify account; print one with `cli spotify-auth`.
     SPOTIFY_REFRESH_TOKEN: SecretStr = SecretStr("")
     SPOTIFY_PROXY_URL: str = ""
+    # Per request. Generous: through a VPN, a Spotify request can take 10-15 s.
+    SPOTIFY_TIMEOUT_SECONDS: float = 30.0
+
+
+class SimilarityConfiguration(BaseSettings):
+    """Artist and track playlists: similar music from Deezer's related-artists
+    graph and ReccoBeats' audio features (app/catalog/similarity)."""
+
+    # Optional proxy for Deezer and ReccoBeats, e.g. socks5://127.0.0.1:1080
+    MUSIC_DATA_PROXY_URL: str = ""
+    # Gathering candidates stops after this long; the playlist is made from what
+    # was found by then (fewer tracks rather than a build that never ends).
+    SIMILAR_BUILD_BUDGET_SECONDS: float = 120.0
+    # Spotify requests one build makes at once.
+    SIMILAR_SPOTIFY_CONCURRENCY: int = 2
 
 
 class LimitsConfiguration(BaseSettings):
@@ -131,6 +146,7 @@ class Settings(
     CacheConfiguration,
     TelegramConfiguration,
     SpotifyConfiguration,
+    SimilarityConfiguration,
     LimitsConfiguration,
     HealthConfiguration,
 ):

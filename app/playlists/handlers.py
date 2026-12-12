@@ -13,6 +13,7 @@ import functools
 from aiogram import Bot, Router
 from aiogram.types import CallbackQuery
 
+from app.catalog.similarity import SimilaritySources
 from app.catalog.sources import validate_source
 from app.core.database import Database
 from app.core.jobs import JobRunner
@@ -42,6 +43,7 @@ async def build(
     user: UserContext,
     database: Database,
     spotify: SpotifyClient,
+    similarity: SimilaritySources,
     jobs: JobRunner,
     bot: Bot,
 ) -> None:
@@ -75,7 +77,12 @@ async def build(
     jobs.submit(
         f"build-playlist:{playlist.id}",
         functools.partial(
-            build_playlist, database=database, spotify=spotify, bot=bot, request=request
+            build_playlist,
+            database=database,
+            spotify=spotify,
+            similarity=similarity,
+            bot=bot,
+            request=request,
         ),
     )
 

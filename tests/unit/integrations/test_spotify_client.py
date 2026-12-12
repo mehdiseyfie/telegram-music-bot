@@ -20,6 +20,7 @@ from app.integrations.spotify import (
     SpotifyUnavailable,
 )
 from app.integrations.spotify.auth import RefreshTokenAuth
+from app.integrations.spotify.schemas import Album
 
 TRACK = {
     "id": "t1",
@@ -380,3 +381,45 @@ async def test_items_are_added_in_chunks_of_100(
     bodies = [json.loads(r.content)["uris"] for r in server.api_requests()]
     assert [len(body) for body in bodies] == chunks
     assert [uri for body in bodies for uri in body] == uris
+
+
+async def test_after_a_long_retry_after_nothing_is_sent_until_it_passes(
+    server: FakeSpotifyServer,
+) -> None:
+    now = [0.0]
+
+    async def no_sleep(_: float) -> None:
+        return None
+
+    spotify = HttpxSpotifyClient(
+        client_id="id",
+        client_secret="secret",
+        refresh_token="refresh",
+        transport=httpx.MockTransport(server.handler),
+        sleep=no_sleep,
+        clock=lambda: now[0],
+    )
+    server.script(
+        "GET", "tracks/t1", httpx.Response(429, headers={"Retry-After": "600"}), ok(TRACK)
+    )
+
+    with pytest.raises(SpotifyRateLimited):
+        await spotify.get_track("t1")
+    sent = len(server.api_requests())
+
+    now[0] = 599.5
+    with pytest.raises(SpotifyRateLimited) as caught:
+        await spotify.get_track("t1")
+    assert caught.value.retry_after == 1
+    assert len(server.api_requests()) == sent  # nothing went out
+
+    now[0] = 601.0
+    assert (await spotify.get_track("t1")).id == "t1"
+
+
+@pytest.mark.parametrize(
+    "release_date, year",
+    [("2002-10-28", 2002), ("2002-10", 2002), ("1999", 1999), ("0000", None), (None, None)],
+)
+def test_a_release_date_gives_its_year(release_date: str | None, year: int | None) -> None:
+    assert Album(release_date=release_date).year == year
