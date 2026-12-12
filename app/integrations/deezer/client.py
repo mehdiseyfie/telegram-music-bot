@@ -53,7 +53,7 @@ MISS_TTL = 3 * DAY
 _ERRORS = ErrorTypes(error=DeezerError, unavailable=DeezerUnavailable, not_found=DeezerNotFound)
 _artists = TypeAdapter(list[DeezerArtist])
 _tracks = TypeAdapter(list[DeezerTrack])
-_track: TypeAdapter[DeezerTrack | None] = TypeAdapter(DeezerTrack | None)  # type: ignore[arg-type]
+_track = TypeAdapter(DeezerTrack)
 _genres = TypeAdapter(list[str])
 
 
@@ -107,7 +107,8 @@ class HttpxDeezerClient:
             return DeezerTrack.model_validate(data).model_dump(mode="json")
 
         raw = await self._cached(f"deezer:isrc:{isrc}", fetch, ttl=TRACK_TTL, miss_ttl=MISS_TTL)
-        return self._parse(_track, raw)
+        # None: a remembered miss.
+        return None if raw is None else self._parse(_track, raw)
 
     async def related_artists(
         self, artist_id: int, *, limit: int = RELATED_LIMIT
