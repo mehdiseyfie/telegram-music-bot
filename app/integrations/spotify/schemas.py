@@ -35,6 +35,14 @@ class ArtistRef(SpotifyModel):
 class Album(SpotifyModel):
     name: str | None = None
     images: list[Image] = []
+    # "2002-10-28", "2002-10" or "2002". The date of *this* release: a 1970s
+    # song on a 2006 compilation says 2006.
+    release_date: str | None = None
+
+    @property
+    def year(self) -> int | None:
+        head = (self.release_date or "")[:4]
+        return int(head) if head.isdigit() and int(head) > 0 else None
 
 
 class Track(SpotifyModel):
@@ -44,6 +52,21 @@ class Track(SpotifyModel):
     artists: list[ArtistRef] = []
     album: Album | None = None
     duration_ms: int | None = None
+    # {"isrc": "GBAYE9200070"}: the same recording on every service and release.
+    external_ids: dict[str, str] = {}
+
+    @property
+    def isrc(self) -> str | None:
+        isrc = self.external_ids.get("isrc")
+        return isrc.upper() if isrc else None
+
+    @property
+    def year(self) -> int | None:
+        return self.album.year if self.album else None
+
+    @property
+    def artist_ids(self) -> set[str]:
+        return {a.id for a in self.artists}
 
     @property
     def artist_name(self) -> str | None:

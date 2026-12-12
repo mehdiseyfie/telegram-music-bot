@@ -24,6 +24,7 @@ def create_spotify_client() -> SpotifyClient:
         client_secret=settings.SPOTIFY_CLIENT_SECRET.get_secret_value(),
         refresh_token=settings.SPOTIFY_REFRESH_TOKEN.get_secret_value(),
         proxy=settings.SPOTIFY_PROXY_URL or None,
+        timeout=settings.SPOTIFY_TIMEOUT_SECONDS,
     )
 
 

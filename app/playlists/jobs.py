@@ -21,6 +21,7 @@ from aiogram.types import InlineKeyboardMarkup
 
 from app.catalog.exceptions import UnknownChoiceError
 from app.catalog.services import find_tracks
+from app.catalog.similarity import SimilaritySources
 from app.catalog.sources import SourceType
 from app.core.config import settings
 from app.core.database import Database
@@ -57,7 +58,12 @@ class BuildRequest:
 
 
 async def build_playlist(
-    *, database: Database, spotify: SpotifyClient, bot: Bot, request: BuildRequest
+    *,
+    database: Database,
+    spotify: SpotifyClient,
+    similarity: SimilaritySources,
+    bot: Bot,
+    request: BuildRequest,
 ) -> None:
     async with database.begin() as session:
         playlist = await start_building(session=session, playlist_id=request.playlist_id)
@@ -69,6 +75,7 @@ async def build_playlist(
     try:
         selection = await find_tracks(
             spotify=spotify,
+            similarity=similarity,
             source_type=SourceType(playlist.source_type),
             source_value=playlist.source_value,
             count=playlist.requested_count,

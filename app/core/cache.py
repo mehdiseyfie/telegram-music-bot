@@ -10,11 +10,19 @@ the same slot.
 
 from __future__ import annotations
 
-from typing import Protocol, cast, runtime_checkable
+import json
+import logging
+from typing import Any, Final, Protocol, cast, runtime_checkable
 
 from redis.asyncio.client import Redis
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+# What `read_json` returns for a key with nothing usable under it. Not `None`:
+# a cached `null` is a real answer ("Deezer has no such track").
+MISSING: Final = object()
 
 # How many keys `clear(namespace=...)` asks redis for per SCAN round trip.
 SCAN_BATCH = 500
@@ -92,3 +100,28 @@ async def create_redis() -> Redis:
     )
     await client.ping()
     return client
+
+
+async def read_json(cache: CacheBackend, key: str) -> Any:
+    """The JSON value cached under `key`, or `MISSING`. A cache that is down or
+    holds junk is a miss: callers fall back to the source, never fail."""
+    try:
+        raw = await cache.get(key)
+    except Exception:
+        logger.warning("cache read failed for %s", key, exc_info=True)
+        return MISSING
+    if raw is None:
+        return MISSING
+    try:
+        return json.loads(raw)
+    except ValueError:
+        logger.warning("discarding an unreadable cache entry %s", key)
+        return MISSING
+
+
+async def write_json(cache: CacheBackend, key: str, value: Any, *, expire: int) -> None:
+    """Cache `value` (anything `json.dumps` takes, `None` included) for `expire` seconds."""
+    try:
+        await cache.set(key, json.dumps(value, separators=(",", ":")), expire=expire)
+    except Exception:
+        logger.warning("cache write failed for %s", key, exc_info=True)

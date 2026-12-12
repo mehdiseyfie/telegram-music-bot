@@ -17,7 +17,7 @@ from aiogram.types import CallbackQuery, InlineQuery, Message
 from app.core.cache import CacheBackend
 from app.core.telegram import show_in_place
 from app.exceptions import AppError
-from app.integrations.spotify import SpotifyClient
+from app.integrations.spotify import SpotifyClient, SpotifyRateLimited, SpotifyUnavailable
 from app.menu.callbacks import MenuAction, MenuCB
 from app.menu.views import main_menu
 from app.playlists.views import choose_size_view
@@ -45,6 +45,8 @@ INLINE_CACHE_SECONDS = 300
 # Telegram drops an inline answer that comes later than about ten seconds; give
 # up on Spotify before that, so the user at least sees the spinner stop.
 INLINE_SEARCH_SECONDS = 7
+# How long Telegram may reuse an empty answer while Spotify is unavailable.
+OUTAGE_CACHE_SECONDS = 5
 MIN_SEARCH_LENGTH = 2
 
 
@@ -120,6 +122,11 @@ async def answer_inline_query(
     except TimeoutError:
         logger.info("inline search for %r took over %s s", term, INLINE_SEARCH_SECONDS)
         results, cache_time = [], 0  # nothing to remember: the next keystroke tries again
+    except (SpotifyRateLimited, SpotifyUnavailable) as exc:
+        # Expected while Spotify is down or rate limited: an empty answer, kept
+        # briefly, and one log line -- not a traceback for every keystroke.
+        logger.warning("inline search unavailable: %s", exc)
+        results, cache_time = [], OUTAGE_CACHE_SECONDS
 
     try:
         await inline_query.answer(results, cache_time=cache_time, is_personal=True)

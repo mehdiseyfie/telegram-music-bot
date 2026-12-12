@@ -12,7 +12,10 @@ account, add items to it.
 Failure policy (the lesson of docs/REVIEW.md #19):
 - 401: the access token expired early or was revoked -- refresh once, retry once.
 - 429: wait out a short `Retry-After` once; a longer one is the caller's
-  problem (`SpotifyRateLimited`), not a reason to stall the update.
+  problem (`SpotifyRateLimited`), not a reason to stall the update. Until a
+  long one has passed, no request is sent at all: every call fails fast with
+  `SpotifyRateLimited`. Ignoring it is what turns a minute's limit into a
+  day's ban (seen live on 2026-12-11: `Retry-After: 83224`).
 - 5xx and network errors: retried with backoff for GETs only. A POST may have
   taken effect before the failure, and creating a second playlist is worse
   than reporting the first attempt failed.
@@ -23,6 +26,8 @@ from __future__ import annotations
 import asyncio
 import itertools
 import logging
+import math
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, Protocol, runtime_checkable
 from urllib.parse import quote
@@ -43,7 +48,10 @@ from .schemas import Artist, Page, SpotifyModel, SpotifyPlaylist, Track
 logger = logging.getLogger(__name__)
 
 API_BASE_URL = "https://api.spotify.com/v1/"
-TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+# Generous: through a VPN, a request can take 10-15 s (the old 10 s read
+# timeout failed builds that would have succeeded).
+DEFAULT_TIMEOUT_SECONDS = 30.0
+CONNECT_TIMEOUT_SECONDS = 10.0
 
 # Development Mode caps search at 10 results per request.
 SEARCH_PAGE_LIMIT = 10
@@ -85,11 +93,16 @@ class HttpxSpotifyClient:
         client_secret: str,
         refresh_token: str,
         proxy: str | None = None,
+        timeout: float = DEFAULT_TIMEOUT_SECONDS,
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._http = httpx.AsyncClient(
-            base_url=API_BASE_URL, timeout=TIMEOUT, proxy=proxy, transport=transport
+            base_url=API_BASE_URL,
+            timeout=httpx.Timeout(timeout, connect=min(timeout, CONNECT_TIMEOUT_SECONDS)),
+            proxy=proxy,
+            transport=transport,
         )
         self._auth = RefreshTokenAuth(
             http=self._http,
@@ -98,6 +111,9 @@ class HttpxSpotifyClient:
             refresh_token=refresh_token,
         )
         self._sleep = sleep
+        self._clock = clock
+        # Process-wide: no request goes out before this (a long Retry-After).
+        self._blocked_until = 0.0
 
     # --- endpoints ----------------------------------------------------------
 
@@ -159,6 +175,9 @@ class HttpxSpotifyClient:
         waited_for_rate_limit = False
 
         while True:
+            wait = self._blocked_until - self._clock()
+            if wait > 0:
+                raise SpotifyRateLimited(math.ceil(wait))
             token = await self._auth.access_token()
             try:
                 response = await self._http.request(
@@ -189,6 +208,8 @@ class HttpxSpotifyClient:
                     waited_for_rate_limit = True
                     await self._sleep(retry_after)
                     continue
+                self._blocked_until = max(self._blocked_until, self._clock() + retry_after)
+                logger.warning("Spotify rate limit: no requests for %ss", retry_after)
                 raise SpotifyRateLimited(retry_after)
 
             if status >= 500:

@@ -20,7 +20,7 @@ from app.catalog.sources import SourceType
 from app.core.database import Database
 from app.core.jobs import JobRunner
 from app.i18n import Language, t
-from app.integrations.spotify import SpotifyUnavailable
+from app.integrations.spotify import SpotifyRateLimited, SpotifyUnavailable
 from app.menu.callbacks import MenuAction, MenuCB
 from app.playlists.callbacks import BuildCB, ChooseSizeCB
 from tests.fakes import (
@@ -215,6 +215,23 @@ async def test_a_slow_spotify_is_given_up_on_before_telegram_drops_the_query(
     [answer] = telegram.sent(AnswerInlineQuery)
     assert answer.results == []
     assert answer.cache_time == 0  # the next keystroke asks Spotify again
+
+
+async def test_a_rate_limited_spotify_gets_an_empty_answer_not_an_error(
+    dispatcher: Dispatcher,
+    bot: Bot,
+    telegram: RecordingSession,
+    spotify: FakeSpotify,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    spotify.failures["search_tracks"] = SpotifyRateLimited(75257)
+
+    with caplog.at_level(logging.WARNING):
+        await dispatcher.feed_update(bot, inline_update("shape of you", user=USER))
+
+    [answer] = telegram.sent(AnswerInlineQuery)
+    assert (answer.results, answer.cache_time) == ([], 5)
+    assert not any(record.exc_info for record in caplog.records)  # no traceback
 
 
 async def test_an_expired_inline_query_is_dropped_quietly(

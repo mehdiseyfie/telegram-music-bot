@@ -26,14 +26,18 @@ def make_track(
     artist: str = "Artist",
     artist_id: str = "ar1",
     album: str | None = "Album",
+    isrc: str | None = None,
+    artists: Sequence[tuple[str, str]] = (),
 ) -> Track:
+    """`artists` ((id, name), ...) credits several artists instead of one."""
     return Track(
         id=track_id,
         name=name or track_id.upper(),
         uri=f"spotify:track:{track_id}",
-        artists=[ArtistRef(id=artist_id, name=artist)],
+        artists=[ArtistRef(id=i, name=n) for i, n in artists or [(artist_id, artist)]],
         album=Album(name=album) if album else None,
         duration_ms=180_000,
+        external_ids={"isrc": isrc} if isrc else {},
     )
 
 
@@ -62,6 +66,8 @@ class FakeSpotify:
         self.closed = False
         # Set `gate` to hold every search until the test calls `gate.set()`.
         self.gate: asyncio.Event | None = None
+        # Searches for these queries never answer (until cancelled).
+        self.stalled_queries: set[str] = set()
         # method name -> exception that method raises
         self.failures: dict[str, Exception] = {}
 
@@ -82,6 +88,8 @@ class FakeSpotify:
     ) -> Page[Track]:
         self.calls.append(("search_tracks", query, limit, offset))
         await self._enter("search_tracks")
+        if query in self.stalled_queries:
+            await asyncio.Event().wait()
         pages = self.track_pages.get(query, [])
         index = offset // SEARCH_PAGE_LIMIT
         return pages[index] if index < len(pages) else Page[Track](items=[], next=None)

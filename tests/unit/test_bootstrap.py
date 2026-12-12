@@ -8,12 +8,20 @@ from aiogram.types import User
 from typer.testing import CliRunner
 
 from app.bot import create_bot, create_dispatcher, resolve_bot_username
+from app.catalog.similarity import SimilaritySources
 from app.core.config import ConfigurationError, settings
 from app.core.database import Database
 from app.core.jobs import JobRunner
 from app.exceptions import AppError
 from cli.__main__ import app as cli_app
-from tests.fakes import FakeRateLimiter, FakeSpotify, MockCacheBackend, RecordingSession
+from tests.fakes import (
+    FakeDeezer,
+    FakeRateLimiter,
+    FakeReccoBeats,
+    FakeSpotify,
+    MockCacheBackend,
+    RecordingSession,
+)
 
 
 def test_cli_lists_every_command() -> None:
@@ -53,11 +61,13 @@ def test_dispatcher_carries_its_dependencies() -> None:
     cache = MockCacheBackend()
     spotify = FakeSpotify()
     jobs = JobRunner(concurrency=1)
+    similarity = SimilaritySources(deezer=FakeDeezer(), reccobeats=FakeReccoBeats(), cache=cache)
 
     dispatcher = create_dispatcher(
         database=database,
         cache=cache,
         spotify=spotify,
+        similarity=similarity,
         jobs=jobs,
         rate_limiter=FakeRateLimiter(),
         channel="@channel",
@@ -66,6 +76,7 @@ def test_dispatcher_carries_its_dependencies() -> None:
     assert dispatcher["database"] is database
     assert dispatcher["cache"] is cache
     assert dispatcher["spotify"] is spotify
+    assert dispatcher["similarity"] is similarity
     assert dispatcher["jobs"] is jobs
     assert dispatcher["channel"] == "@channel"
 

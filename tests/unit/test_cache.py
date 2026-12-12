@@ -5,7 +5,7 @@ from __future__ import annotations
 import fnmatch
 from collections.abc import AsyncIterator
 
-from app.core.cache import SCAN_BATCH, CacheBackend, RedisBackend
+from app.core.cache import MISSING, SCAN_BATCH, CacheBackend, RedisBackend, read_json, write_json
 from tests.fakes import MockCacheBackend
 
 
@@ -54,3 +54,29 @@ async def test_clear_without_arguments_deletes_nothing() -> None:
 def test_both_backends_satisfy_the_protocol() -> None:
     assert isinstance(RedisBackend(FakeRedis([])), CacheBackend)  # type: ignore[arg-type]
     assert isinstance(MockCacheBackend(), CacheBackend)
+
+
+async def test_json_round_trips_and_a_cached_null_is_an_answer() -> None:
+    cache = MockCacheBackend()
+    await write_json(cache, "k", {"a": [1]}, expire=60)
+    await write_json(cache, "none", None, expire=60)
+
+    assert await read_json(cache, "k") == {"a": [1]}
+    assert await read_json(cache, "none") is None
+    assert await read_json(cache, "absent") is MISSING
+
+
+async def test_junk_or_a_broken_cache_is_a_miss() -> None:
+    class Broken(MockCacheBackend):
+        async def get(self, key: str) -> str | None:
+            raise ConnectionError("redis is down")
+
+        async def set(self, key: str, value: str, expire: int | None = None) -> bool:
+            raise ConnectionError("redis is down")
+
+    junk = MockCacheBackend()
+    await junk.set("k", "{not json")
+
+    assert await read_json(junk, "k") is MISSING
+    assert await read_json(Broken(), "k") is MISSING
+    await write_json(Broken(), "k", 1, expire=60)  # does not raise
